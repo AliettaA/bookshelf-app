@@ -15,7 +15,7 @@
 | お気に入り | 書籍の追加・解除、お気に入り一覧 |
 | いいね | レビューへのいいね・取り消し |
 | ランキング | 平均評価の高い書籍 TOP 10 |
-| 公開 API | 書籍の一覧・詳細・登録・更新・削除（認証なし） |
+| 公開 API | 書籍の一覧・詳細（認証なし）、登録・更新・削除（Laravel Sanctum のトークン認証） |
 
 主なルール:
 
@@ -38,7 +38,7 @@
 | フレームワーク | Laravel 10.x |
 | データベース | MySQL 8.4 |
 | 開発環境 | Laravel Sail（Docker） |
-| 認証 | Laravel Fortify |
+| 認証 | Laravel Fortify（画面）、Laravel Sanctum（公開 API） |
 | フロントエンド | Vite、Tailwind CSS 3.4 |
 | DB 管理ツール | phpMyAdmin |
 
@@ -153,15 +153,64 @@ http://localhost を開き、下記のログイン情報でログインできれ
 
 ## API エンドポイント一覧
 
-認証は不要です。リクエストに `Accept` ヘッダーがなくても、JSON で応答します。
+書籍の登録・更新・削除には、トークンによる認証が必要です。一覧と詳細の取得は認証なしで使えます。リクエストに `Accept` ヘッダーがなくても、JSON で応答します。
 
-| メソッド | パス | 概要 |
-|---|---|---|
-| GET | `/api/v1/books` | 書籍の一覧を取得する（検索・ページネーション対応） |
-| GET | `/api/v1/books/{book}` | 書籍の詳細を取得する（レビューを含む） |
-| POST | `/api/v1/books` | 書籍を登録する |
-| PUT | `/api/v1/books/{book}` | 書籍を更新する（全項目の更新） |
-| DELETE | `/api/v1/books/{book}` | 書籍を削除する |
+| メソッド | パス | 認証 | 概要 |
+|---|---|---|---|
+| POST | `/api/v1/tokens` | 不要 | トークンを発行する |
+| GET | `/api/v1/books` | 不要 | 書籍の一覧を取得する（検索・ページネーション対応） |
+| GET | `/api/v1/books/{book}` | 不要 | 書籍の詳細を取得する（レビューを含む） |
+| POST | `/api/v1/books` | 必要 | 書籍を登録する（トークンのユーザーが登録者になる） |
+| PUT | `/api/v1/books/{book}` | 必要 | 書籍を更新する（全項目の更新。登録者のみ） |
+| DELETE | `/api/v1/books/{book}` | 必要 | 書籍を削除する（登録者のみ） |
+
+### トークンの発行方法
+
+`email` と `password` を送ると、そのユーザーのトークンが返ります（ステータスは 201）。
+
+```bash
+curl -X POST http://localhost/api/v1/tokens \
+    -H "Content-Type: application/json" \
+    -d '{"email": "yamada@example.com", "password": "password"}'
+```
+
+```json
+{"token": "1|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+```
+
+- メールアドレスかパスワードが誤っている場合は、422 で「ログイン情報が登録されていません。」を返します。
+- トークンの発行は、同じメールアドレスと IP の組み合わせで 1 分に 5 回までです（成功した回数も数えます）。超えた場合は 429 を返すので、1 分ほど待ってから実行してください。
+- トークンに有効期限はありません。発行するたびに新しいトークンが作られ、以前のトークンも引き続き使えます。
+- トークンはこのレスポンスでしか確認できません（DB にはハッシュ値だけを保存します）。
+
+### トークンを使った呼び出し方
+
+認証が必要な API には、`Authorization: Bearer <トークン>` ヘッダーを付けます。
+
+```bash
+TOKEN="<発行されたトークン>"
+
+# 書籍を登録
+curl -X POST http://localhost/api/v1/books \
+    -H "Authorization: Bearer $TOKEN" \
+    -H "Content-Type: application/json" \
+    -d '{"title": "サンプル書籍", "author": "サンプル著者", "genres": [1]}'
+
+# 書籍を更新（{book} は書籍の ID。自分が登録した書籍のみ）
+# 全体更新のため、この例では isbn・published_date・description・image_url が null になる
+curl -X PUT http://localhost/api/v1/books/{book} \
+    -H "Authorization: Bearer $TOKEN" \
+    -H "Content-Type: application/json" \
+    -d '{"title": "更新後のタイトル", "author": "サンプル著者", "genres": [1]}'
+
+# 書籍を削除（自分が登録した書籍のみ）
+curl -X DELETE http://localhost/api/v1/books/{book} \
+    -H "Authorization: Bearer $TOKEN"
+```
+
+登録・更新のリクエストには、`title`、`author`、`genres`（ジャンル ID の配列）が必須です。`isbn`（半角数字 13 桁）、`published_date`、`description`、`image_url` は任意です。登録者はトークンのユーザーになるため、`user_id` は送る必要がありません（送っても無視します）。
+
+更新（PUT）は全体更新です。送らなかった任意項目（`isbn`、`published_date`、`description`、`image_url`）は `null` になります。値を残したい項目は、現在の値もあわせて送ってください。ジャンルは、送った `genres` の内容に入れ替わります。更新に使えるのは PUT だけです。PATCH は使えません（405 を返します）。
 
 ### 一覧の検索条件（クエリパラメータ）
 
@@ -177,10 +226,16 @@ http://localhost を開き、下記のログイン情報でログインできれ
 | コード | 内容 |
 |---|---|
 | 200 | 取得・更新に成功 |
-| 201 | 登録に成功 |
+| 201 | 登録・トークン発行に成功 |
 | 204 | 削除に成功（レスポンスボディなし） |
+| 401 | トークンがない、または無効（`{"message": "Unauthenticated."}`） |
+| 403 | 他のユーザーが登録した書籍の更新・削除（`{"message": "この操作を実行する権限がありません。"}`） |
 | 404 | 書籍が存在しない（`{"message": "書籍が見つかりませんでした。"}`） |
-| 422 | 入力内容が不正 |
+| 405 | 使えないメソッドで送った場合（更新は PUT のみで、PATCH などは使えない）。メッセージは Laravel 標準の英語のまま |
+| 422 | 入力内容が不正、またはトークン発行時のログイン情報が誤り |
+| 429 | トークン発行の試行回数の制限（1 分に 5 回まで）を超えた。API 全体の制限（1 分に 60 回まで）を超えた場合も同じ |
+
+エラーは、認証（401）→ 書籍の存在（404）→ 入力内容（422）→ 権限（403）の順に判定します。
 
 ### リクエスト例
 
@@ -191,8 +246,6 @@ curl "http://localhost/api/v1/books?keyword=物語&per_page=5"
 # 書籍の詳細を取得
 curl http://localhost/api/v1/books/1
 ```
-
-登録・更新のリクエストには、`title`、`author`、`isbn`（半角数字 13 桁）、`published_date`、`genres`（ジャンル ID の配列）、`user_id`（登録者の ID）が必須です。`description` と `image_url` は任意です。
 
 ## テスト・コード整形
 

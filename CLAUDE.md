@@ -199,14 +199,14 @@ Blade でフラッシュを表示できるのは `books.index`（success）、`b
 |---|---|---|
 | title | `required\|string\|max:255` | タイトルは必須です。／タイトルは255文字以内で入力してください。 |
 | author | `required\|string\|max:255` | 著者は必須です。／著者は255文字以内で入力してください。 |
-| isbn | `required\|digits:13\|unique:books,isbn`（更新時は `Rule::unique('books','isbn')->ignore($this->route('book'))`） | ISBNは必須です。／ISBNは13桁で入力してください。／そのISBNは既に使用されています。 |
-| published_date | `required\|date`（未来日も可） | 出版日は必須です。／出版日は有効な日付形式で入力してください。 |
+| isbn | `nullable\|digits:13\|unique:books,isbn`（任意。更新時は `Rule::unique('books','isbn')->ignore($this->route('book'))`） | ISBNは13桁で入力してください。／そのISBNは既に使用されています。 |
+| published_date | `nullable\|date`（任意。未来日も可） | 出版日は有効な日付形式で入力してください。 |
 | description | `nullable\|string`（**文字数上限なし**） | — |
 | image_url | `nullable\|url\|max:255`（形式のみ。存在確認や拡張子チェックはしない） | 画像URLは有効なURL形式で入力してください。／画像URLは255文字以内で入力してください。 |
 | genres | `required\|array\|min:1` | ジャンルは1つ以上選択してください。 |
 | genres.* | `integer\|distinct\|exists:genres,id` | 選択されたジャンルは存在しません。 |
 
-ISBN は**半角数字13桁のみ**受け付ける（全角数字・ハイフン入りはエラー）。
+ISBN は任意。入力する場合は**半角数字13桁のみ**受け付ける（全角数字・ハイフン入りはエラー）。
 
 ### StoreReviewRequest / UpdateReviewRequest
 
@@ -226,7 +226,7 @@ ISBN は**半角数字13桁のみ**受け付ける（全角数字・ハイフン
 ### 公開API（Api\V1）
 
 - **IndexBookRequest**：keyword `nullable|string|max:255`、genre_id `nullable|integer|exists:genres,id`、page `nullable|integer|min:1`、per_page `nullable|integer|between:1,100`
-- **StoreBookRequest / UpdateBookRequest**：Web 版と同じルール＋ user_id `required|integer|exists:users,id`（登録者IDは必須です。／指定された登録者は存在しません。）
+- **StoreBookRequest / UpdateBookRequest**：Web 版と同じルール。user_id は「§16 で変更：受け取らず、トークンのユーザーを登録者にする」
 - エラーメッセージは Web 版と同じ日本語
 
 ---
@@ -245,8 +245,8 @@ ISBN は**半角数字13桁のみ**受け付ける（全角数字・ハイフン
 - ステータス：取得200・登録201・更新200・削除204（ボディなし）・バリデーション422
 - 存在しない書籍は 404 と `{"message": "書籍が見つかりませんでした。"}`（確認⑥-C。`app/Exceptions/Handler.php` で変換）
 - `Accept: application/json` がなくても JSON で返すミドルウェアを api グループに追加
-- 登録・更新は、リクエストで user_id を受け取り存在チェックする（確認④-11）。登録・更新後は BookResource で書籍を返す
-- 更新は PUT の全体更新（全必須項目が必要）
+- user_id は「§16 で変更：受け取らず、トークンのユーザーを登録者にする」。登録・更新後は BookResource で書籍を返す
+- 更新は PUT の全体更新（全必須項目が必要）。送らなかった任意項目（isbn、published_date、description、image_url）は null にする。PATCH は受け付けない
 
 ## 12. テスト（確定：確認⑧で認証済み）
 
@@ -303,6 +303,8 @@ ISBN は**半角数字13桁のみ**受け付ける（全角数字・ハイフン
 
 - 書籍の登録・更新・削除（POST・PUT・DELETE）は auth:sanctum（Bearer トークン）。一覧・詳細（GET）は認証なし
 - トークン発行用に POST /api/v1/tokens を追加する（email・password を受け取り、トークンを返す）。認証に失敗したら 422「ログイン情報が登録されていません。」
+- トークン発行の成功は 201（POST で新しいものを作ったら 201、という API 全体のルールにそろえる）
+- トークン発行の回数制限：Web のログイン（Fortify）と同じく、同じメールアドレスと IP の組み合わせで1分5回まで。超えたら 429
 - 登録者はトークンのユーザー。リクエストの user_id は受け取らない
 - 更新・削除は BookPolicy で登録者のみ
 - 401 は Laravel 標準の「Unauthenticated.」のまま
