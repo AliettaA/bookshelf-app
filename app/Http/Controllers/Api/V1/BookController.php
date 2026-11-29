@@ -18,6 +18,16 @@ class BookController extends Controller
 {
     private const DEFAULT_PER_PAGE = 20;
 
+    /**
+     * 書籍一覧を、キーワード検索・ジャンル絞り込みをして返す。
+     *
+     * keyword はタイトルまたは著者の部分一致（% と _ は文字として扱う）、genre_id はそのジャンルに紐付く書籍に絞り込む。
+     * 並びは新しい順（created_at の降順、同じなら id の降順）。1ページの件数は per_page で、未指定なら20件。
+     * ページのリンクには検索条件を引き継ぐ（withQueryString）。
+     *
+     * @param  IndexBookRequest  $request  検証済みの一覧リクエスト（keyword・genre_id・page・per_page）
+     * @return AnonymousResourceCollection 書籍一覧（BookResource のコレクション。ページネーション付き）
+     */
     public function index(IndexBookRequest $request): AnonymousResourceCollection
     {
         $keyword = $request->validated('keyword');
@@ -47,6 +57,12 @@ class BookController extends Controller
         return BookResource::collection($books);
     }
 
+    /**
+     * 書籍の詳細を、ジャンル・新しい順のレビュー・平均評価・レビュー件数と一緒に返す。
+     *
+     * @param  Book  $book  表示する書籍
+     * @return BookResource 書籍の詳細
+     */
     public function show(Book $book): BookResource
     {
         return new BookResource($this->loadDetail($book));

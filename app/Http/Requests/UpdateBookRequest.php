@@ -7,6 +7,13 @@ use Illuminate\Validation\Rule;
 
 class UpdateBookRequest extends FormRequest
 {
+    /**
+     * このリクエストを実行してよいかを判定する。
+     *
+     * 認可の判定はここでは行わず、常に許可する（更新できるかどうかは、コントローラーで Policy を使って判定する）。
+     *
+     * @return bool 常に true
+     */
     public function authorize(): bool
     {
         return true;
