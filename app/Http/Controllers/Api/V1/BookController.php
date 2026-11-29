@@ -9,6 +9,7 @@ use App\Http\Requests\Api\V1\UpdateBookRequest;
 use App\Http\Resources\BookResource;
 use App\Models\Book;
 use App\Models\ReadingPlan;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
@@ -71,15 +72,15 @@ class BookController extends Controller
     /**
      * 書籍を登録し、ジャンルを紐付けて、登録した書籍を返す。
      *
-     * 書籍の作成とジャンルの紐付けは1つのトランザクションで行う。
+     * 登録者はトークンのユーザーにする。書籍の作成とジャンルの紐付けは1つのトランザクションで行う。
      *
-     * @param  StoreBookRequest  $request  検証済みの登録リクエスト（user_id を含む）
+     * @param  StoreBookRequest  $request  検証済みの登録リクエスト
      * @return JsonResponse 登録した書籍（BookResource）。ステータスは 201
      */
     public function store(StoreBookRequest $request): JsonResponse
     {
         $book = DB::transaction(function () use ($request) {
-            $book = Book::create($request->safe()->except('genres'));
+            $book = $request->user()->books()->create($request->safe()->except('genres'));
             $book->genres()->sync($request->validated('genres'));
 
             return $book;
@@ -93,14 +94,19 @@ class BookController extends Controller
     /**
      * 書籍を全体更新し、ジャンルの紐付けを入れ替えて、更新後の書籍を返す。
      *
+     * 送られなかった任意項目は null になる（UpdateBookRequest で補う）。
      * 書籍の更新とジャンルの紐付けは1つのトランザクションで行う。
      *
-     * @param  UpdateBookRequest  $request  検証済みの更新リクエスト（user_id を含む）
+     * @param  UpdateBookRequest  $request  検証済みの更新リクエスト
      * @param  Book  $book  更新する書籍
      * @return BookResource 更新後の書籍
+     *
+     * @throws AuthorizationException 登録者本人でない場合（403）
      */
     public function update(UpdateBookRequest $request, Book $book): BookResource
     {
+        $this->authorize('update', $book);
+
         DB::transaction(function () use ($request, $book) {
             $book->update($request->safe()->except('genres'));
             $book->genres()->sync($request->validated('genres'));
@@ -117,9 +123,13 @@ class BookController extends Controller
      *
      * @param  Book  $book  削除する書籍
      * @return Response ボディなしの 204
+     *
+     * @throws AuthorizationException 登録者本人でない場合（403）
      */
     public function destroy(Book $book): Response
     {
+        $this->authorize('delete', $book);
+
         DB::transaction(function () use ($book): void {
             ReadingPlan::deleteNotificationsFor($book->readingPlans()->pluck('id'));
             $book->delete();

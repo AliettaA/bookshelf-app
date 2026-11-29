@@ -5,39 +5,33 @@ namespace App\Http\Requests\Api\V1;
 use App\Http\Requests\UpdateBookRequest as WebUpdateBookRequest;
 
 /**
- * Web 版と同じルール・メッセージに、登録者ID（user_id）を加えたもの。
+ * API の書籍更新リクエスト。ルール・メッセージは Web 版と同じ。
+ *
+ * PUT は全体更新のため、送られなかった任意項目は null にする。
+ * 登録者は変更しないため、user_id は受け取らない。
  */
 class UpdateBookRequest extends WebUpdateBookRequest
 {
-    /**
-     * バリデーションルールを返す。
-     *
-     * Web 版の UpdateBookRequest のルールに、登録者ID（user_id：必須の整数で users テーブルに存在する id）を加える。
-     *
-     * @return array<string, array<int, mixed>> 項目名をキー、ルールの配列を値にした連想配列
-     */
-    public function rules(): array
-    {
-        return [
-            ...parent::rules(),
-            'user_id' => ['required', 'integer', 'exists:users,id'],
-        ];
-    }
+    /** 送られなかった場合に null にする任意項目 */
+    private const OPTIONAL_FIELDS = [
+        'isbn',
+        'published_date',
+        'description',
+        'image_url',
+    ];
 
     /**
-     * バリデーションエラー時の日本語メッセージを返す。
+     * バリデーションの前に、送られなかった任意項目を null として補う。
      *
-     * Web 版の UpdateBookRequest のメッセージに、user_id のメッセージを加える。
-     *
-     * @return array<string, string> エラーメッセージの連想配列
+     * 補った項目も検証済みデータ（validated）に含まれるため、更新すると DB の値が null になる。
+     * 送られた項目の値は変えない。
      */
-    public function messages(): array
+    protected function prepareForValidation(): void
     {
-        return [
-            ...parent::messages(),
-            'user_id.required' => '登録者IDは必須です。',
-            'user_id.integer' => '指定された登録者は存在しません。',
-            'user_id.exists' => '指定された登録者は存在しません。',
-        ];
+        $this->merge(
+            collect(self::OPTIONAL_FIELDS)
+                ->mapWithKeys(fn (string $field): array => [$field => $this->input($field)])
+                ->all()
+        );
     }
 }
