@@ -38,16 +38,31 @@ class Book extends Model
         'published_date' => 'date',
     ];
 
+    /**
+     * この書籍を登録したユーザー。
+     *
+     * @return BelongsTo<User>
+     */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
 
+    /**
+     * この書籍に紐付くジャンル（中間テーブルは book_genre）。
+     *
+     * @return BelongsToMany<Genre>
+     */
     public function genres(): BelongsToMany
     {
         return $this->belongsToMany(Genre::class, 'book_genre')->withTimestamps();
     }
 
+    /**
+     * この書籍に投稿されたレビュー。
+     *
+     * @return HasMany<Review>
+     */
     public function reviews(): HasMany
     {
         return $this->hasMany(Review::class);

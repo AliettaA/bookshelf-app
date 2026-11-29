@@ -6,6 +6,13 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class StoreBookRequest extends FormRequest
 {
+    /**
+     * このリクエストを実行してよいかを判定する。
+     *
+     * 認可の判定はここでは行わず、常に許可する（ログイン必須は auth ミドルウェアで制御する）。
+     *
+     * @return bool 常に true
+     */
     public function authorize(): bool
     {
         return true;

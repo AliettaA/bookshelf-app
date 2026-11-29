@@ -13,6 +13,13 @@ use Illuminate\Support\Facades\DB;
 
 class ReviewController extends Controller
 {
+    /**
+     * ログインユーザーのレビューを書籍に投稿して、書籍の詳細へ移動する。
+     *
+     * @param  StoreReviewRequest  $request  検証済みの投稿リクエスト（rating・comment）
+     * @param  Book  $book  レビューする書籍
+     * @return RedirectResponse 書籍詳細へのリダイレクト（success：レビューを投稿しました。）
+     */
     public function store(StoreReviewRequest $request, Book $book): RedirectResponse
     {
         $book->reviews()->create([
@@ -25,6 +32,14 @@ class ReviewController extends Controller
             ->with('success', 'レビューを投稿しました。');
     }
 
+    /**
+     * レビューの編集画面を表示する。
+     *
+     * @param  Review  $review  編集するレビュー
+     * @return View 編集画面（reviews.edit）。対象の書籍を読み込んだ $review を渡す
+     *
+     * @throws AuthorizationException 投稿者本人でない場合（403）
+     */
     public function edit(Review $review): View
     {
         $this->authorize('update', $review);
@@ -34,6 +49,15 @@ class ReviewController extends Controller
         return view('reviews.edit', compact('review'));
     }
 
+    /**
+     * レビューを更新して、対象書籍の詳細へ移動する。
+     *
+     * @param  UpdateReviewRequest  $request  検証済みの更新リクエスト（rating・comment）
+     * @param  Review  $review  更新するレビュー
+     * @return RedirectResponse 書籍詳細へのリダイレクト（success：レビューを更新しました。）
+     *
+     * @throws AuthorizationException 投稿者本人でない場合（403）
+     */
     public function update(UpdateReviewRequest $request, Review $review): RedirectResponse
     {
         $this->authorize('update', $review);

@@ -92,6 +92,13 @@ class BookController extends Controller
         };
     }
 
+    /**
+     * 書籍の登録画面を表示する。
+     *
+     * Blade が $book の有無で登録と編集を判定するため、$book は渡さない。
+     *
+     * @return View 登録画面（books.create）。$genres には全ジャンルを id 順で渡す
+     */
     public function create(): View
     {
         $genres = Genre::orderBy('id')->get();
@@ -121,6 +128,14 @@ class BookController extends Controller
             ->with('success', '書籍を登録しました。');
     }
 
+    /**
+     * 書籍の詳細画面を表示する。
+     *
+     * ジャンルと、レビュー（新しい順）、その投稿者といいねしたユーザーをまとめて読み込む。
+     *
+     * @param  Book  $book  表示する書籍
+     * @return View 書籍詳細画面（books.show）
+     */
     public function show(Book $book): View
     {
         $book->load([
@@ -133,6 +148,14 @@ class BookController extends Controller
         return view('books.show', compact('book'));
     }
 
+    /**
+     * 書籍の編集画面を表示する。
+     *
+     * @param  Book  $book  編集する書籍
+     * @return View 編集画面（books.edit）。$book と、全ジャンル（id 順）の $genres を渡す
+     *
+     * @throws AuthorizationException 登録者本人でない場合（403）
+     */
     public function edit(Book $book): View
     {
         $this->authorize('update', $book);
