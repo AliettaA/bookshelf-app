@@ -52,8 +52,8 @@ class IsbnSearchRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'isbn.required' => 'ISBNは13桁の半角数字で入力してください。',
-            'isbn.digits' => 'ISBNは13桁の半角数字で入力してください。',
+            'isbn.required' => 'ISBNは13桁で入力してください。',
+            'isbn.digits' => 'ISBNは13桁で入力してください。',
         ];
     }
 
