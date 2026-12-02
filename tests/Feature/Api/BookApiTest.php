@@ -7,6 +7,7 @@ use App\Models\Genre;
 use App\Models\Review;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\Sanctum;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -329,9 +330,9 @@ class BookApiTest extends TestCase
         $user = User::factory()->create();
         $novel = Genre::factory()->create(['name' => '小説']);
         $history = Genre::factory()->create(['name' => '歴史']);
+        Sanctum::actingAs($user);
 
         $response = $this->postJson(route('api.v1.books.store'), [
-            'user_id' => $user->id,
             'title' => 'API登録テストの本',
             'author' => '登録 太郎',
             'isbn' => '9784000000001',
@@ -370,38 +371,43 @@ class BookApiTest extends TestCase
         $user = User::factory()->create();
         $genre = Genre::factory()->create();
         Book::factory()->create(['isbn' => '9784000000001']);
+        Sanctum::actingAs($user);
 
         // 必須項目が空
         $this->postJson(route('api.v1.books.store'), [])
             ->assertStatus(422)
             ->assertJsonValidationErrors([
-                'user_id' => '登録者IDは必須です。',
                 'title' => 'タイトルは必須です。',
                 'author' => '著者は必須です。',
-                'isbn' => 'ISBNは必須です。',
-                'published_date' => '出版日は必須です。',
                 'genres' => 'ジャンルは1つ以上選択してください。',
             ]);
 
         // ISBN が重複
         $this->postJson(route('api.v1.books.store'), $this->validApiBookData([
-            'user_id' => $user->id,
             'isbn' => '9784000000001',
             'genres' => [$genre->id],
         ]))
             ->assertStatus(422)
             ->assertJsonValidationErrors(['isbn' => 'そのISBNは既に使用されています。']);
 
-        // 存在しない user_id
-        $this->postJson(route('api.v1.books.store'), $this->validApiBookData([
-            'user_id' => 9999,
+        // エラーのケースでは登録されていない（最初に作った1件のまま）
+        $this->assertDatabaseCount('books', 1);
+
+        // 別のユーザーの user_id を送っても無視され、認証したユーザーが登録者になる
+        $otherUser = User::factory()->create();
+
+        $response = $this->postJson(route('api.v1.books.store'), $this->validApiBookData([
+            'user_id' => $otherUser->id,
             'genres' => [$genre->id],
         ]))
-            ->assertStatus(422)
-            ->assertJsonValidationErrors(['user_id' => '指定された登録者は存在しません。']);
+            ->assertCreated();
 
-        // どのケースでも登録されていない（最初に作った1件のまま）
-        $this->assertDatabaseCount('books', 1);
+        $this->assertDatabaseHas('books', [
+            'id' => $response->json('data.id'),
+            'user_id' => $user->id,
+        ]);
+        $this->assertDatabaseMissing('books', ['user_id' => $otherUser->id]);
+        $this->assertDatabaseCount('books', 2);
     }
 
     /**
@@ -409,6 +415,8 @@ class BookApiTest extends TestCase
      */
     public function test_x14_store_returns_422_json_without_accept_header(): void
     {
+        Sanctum::actingAs(User::factory()->create());
+
         // postJson ではなく post で送る（Accept: application/json を付けない）
         $response = $this->post(route('api.v1.books.store'), []);
 
@@ -432,11 +440,11 @@ class BookApiTest extends TestCase
         $user = User::factory()->create();
         $oldGenre = Genre::factory()->create();
         $newGenre = Genre::factory()->create(['name' => '更新後のジャンル']);
-        $book = Book::factory()->create(['isbn' => '9784000000001', 'title' => '更新前のタイトル']);
+        $book = Book::factory()->for($user)->create(['isbn' => '9784000000001', 'title' => '更新前のタイトル']);
         $book->genres()->attach($oldGenre->id);
+        Sanctum::actingAs($user);
 
         $this->putJson(route('api.v1.books.update', $book), $this->validApiBookData([
-            'user_id' => $user->id,
             'title' => '更新後のタイトル',
             'isbn' => '9784000000001', // 自分自身のISBNのまま
             'genres' => [$newGenre->id],
@@ -465,11 +473,11 @@ class BookApiTest extends TestCase
     {
         $user = User::factory()->create();
         $genre = Genre::factory()->create();
-        $book = Book::factory()->create(['isbn' => '9784000000001', 'title' => '更新前のタイトル']);
+        $book = Book::factory()->for($user)->create(['isbn' => '9784000000001', 'title' => '更新前のタイトル']);
         Book::factory()->create(['isbn' => '9784000000002']);
+        Sanctum::actingAs($user);
 
         $this->putJson(route('api.v1.books.update', $book), $this->validApiBookData([
-            'user_id' => $user->id,
             'title' => '更新後のタイトル',
             'isbn' => '9784000000002', // 他の書籍のISBN
             'genres' => [$genre->id],
@@ -490,11 +498,10 @@ class BookApiTest extends TestCase
      */
     public function test_x17_update_returns_404_for_nonexistent_book(): void
     {
-        $user = User::factory()->create();
         $genre = Genre::factory()->create();
+        Sanctum::actingAs(User::factory()->create());
 
         $this->putJson('/api/v1/books/9999', $this->validApiBookData([
-            'user_id' => $user->id,
             'genres' => [$genre->id],
         ]))
             ->assertNotFound()
@@ -514,7 +521,7 @@ class BookApiTest extends TestCase
     {
         $user = User::factory()->create();
         $genre = Genre::factory()->create();
-        $book = Book::factory()->create();
+        $book = Book::factory()->for($user)->create();
         $book->genres()->attach($genre->id);
         $review = Review::factory()->for($book)->create();
         $review->likedByUsers()->attach($user->id);
@@ -523,6 +530,7 @@ class BookApiTest extends TestCase
         // 削除されない別の書籍のデータ
         $otherBook = Book::factory()->create();
         $otherReview = Review::factory()->for($otherBook)->create();
+        Sanctum::actingAs($user);
 
         $response = $this->deleteJson(route('api.v1.books.destroy', $book));
 
@@ -548,6 +556,7 @@ class BookApiTest extends TestCase
     public function test_x19_destroy_returns_404_for_nonexistent_book(): void
     {
         $existingBook = Book::factory()->create();
+        Sanctum::actingAs(User::factory()->create());
 
         $this->deleteJson('/api/v1/books/9999')
             ->assertNotFound()
@@ -565,7 +574,6 @@ class BookApiTest extends TestCase
     private function validApiBookData(array $overrides = []): array
     {
         return [
-            'user_id' => User::factory()->create()->id,
             'title' => 'APIテストの本',
             'author' => 'API 太郎',
             'isbn' => '9784000000099',

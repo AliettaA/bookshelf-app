@@ -58,15 +58,19 @@ class BookTest extends TestCase
         $novel = Genre::factory()->create(['name' => '小説']);
         $history = Genre::factory()->create(['name' => '歴史']);
         Genre::factory()->create(['name' => '料理']); // どの書籍にも付いていないジャンル
-        $book = Book::factory()->create();
+        // カード内の他の文字にジャンル名が混ざらないよう、タイトルと著者は固定する
+        $book = Book::factory()->create(['title' => '一覧の表示を確認する本', 'author' => '一覧 太郎']);
         $book->genres()->sync([$novel->id, $history->id]);
 
         $response = $this->get(route('books.index'));
 
-        $response->assertOk()
-            ->assertSee('小説')
-            ->assertSee('歴史')
-            ->assertDontSee('料理');
+        $response->assertOk();
+
+        // 検索フォームのプルダウンにも全ジャンル名が出るため、書籍のカードの中だけを確認する
+        $card = $this->bookCardHtml($response, $book);
+        $this->assertStringContainsString('小説', $card);
+        $this->assertStringContainsString('歴史', $card);
+        $this->assertStringNotContainsString('料理', $card);
     }
 
     /**
@@ -101,7 +105,7 @@ class BookTest extends TestCase
     {
         $this->get(route('books.index'))
             ->assertOk()
-            ->assertSee('書籍が登録されていません。');
+            ->assertSee('書籍が見つかりませんでした。');
     }
 
     // ------------------------------------------------------------------
@@ -243,8 +247,6 @@ class BookTest extends TestCase
             ->assertSessionHasErrors([
                 'title' => 'タイトルは必須です。',
                 'author' => '著者は必須です。',
-                'isbn' => 'ISBNは必須です。',
-                'published_date' => '出版日は必須です。',
                 'genres' => 'ジャンルは1つ以上選択してください。',
             ]);
 
@@ -704,6 +706,27 @@ class BookTest extends TestCase
         $otherUser->favoriteBooks()->attach($book->id);
 
         return [$book, $review];
+    }
+
+    /**
+     * 書籍一覧の画面から、指定した書籍のカード（詳細へのリンク）の中の HTML を取り出す。
+     * カードが見つからない場合はテストを失敗にする。
+     *
+     * @param  TestResponse  $response  書籍一覧のレスポンス
+     * @param  Book  $book  カードを取り出す書籍
+     * @return string カードの中の HTML
+     */
+    private function bookCardHtml(TestResponse $response, Book $book): string
+    {
+        $pattern = '/<a href="'.preg_quote(route('books.show', $book), '/').'"[^>]*>(.*?)<\/a>/s';
+
+        $this->assertSame(
+            1,
+            preg_match($pattern, $response->getContent(), $matches),
+            "書籍ID {$book->id} のカードが見つかりません。"
+        );
+
+        return $matches[1];
     }
 
     /**

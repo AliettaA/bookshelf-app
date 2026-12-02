@@ -138,7 +138,7 @@
 
 | ビュー | 渡す変数 | 取得方法のポイント |
 |---|---|---|
-| books.index | `$books` | `Book::with('genres')->withAvg('reviews', 'rating')`、新しい順、`paginate(10)` |
+| books.index | `$books`, `$genres` | `$books`：`Book::with('genres')->withAvg('reviews', 'rating')->withCount('reviews')` を、keyword（タイトル OR 著者の部分一致。% と _ は普通の文字として扱う（エスケープする））・genre（ジャンルID）で絞り込み、sort で並び替えて、`paginate(10)->withQueryString()`。sort は newest（新しい順。同順位は id 降順）／oldest（古い順。同順位は id 昇順）／title（タイトル順。同順位は id 昇順）／rating（平均評価の高い順で、レビューがない書籍は最後。同順位はレビュー件数の多い順→ id 降順）。不正な sort は newest として扱う。genre が空（プルダウンの「すべて」）の場合は絞り込みなし。genre が数字でない値・存在しないジャンル ID の場合は0件。`$genres`：全ジャンル（id 順）。検索フォームのプルダウン用。0件のときは Blade が「書籍が見つかりませんでした。」と表示する |
 | books.show | `$book` | `load(['genres', 'reviews.user', 'reviews.likedByUsers'])`。レビューは新しい順（※並び順は仮決定） |
 | books.create | `$genres` | 全ジャンル。**`$book` は渡さない**（Blade が `isset($book)` で登録/編集を判定） |
 | books.edit | `$book`, `$genres` | `$bookGenreIds` は Blade 内で作るので渡さない |
