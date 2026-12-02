@@ -379,6 +379,7 @@ class BookApiTest extends TestCase
             ->assertJsonValidationErrors([
                 'title' => 'タイトルは必須です。',
                 'author' => '著者は必須です。',
+                'isbn' => 'ISBNは必須です。',
                 'genres' => 'ジャンルは1つ以上選択してください。',
             ]);
 
