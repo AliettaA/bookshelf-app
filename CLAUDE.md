@@ -47,7 +47,7 @@
 | テーブル | カラム | 補足 |
 |---|---|---|
 | users | id, name(255), email(255, UNIQUE), email_verified_at(null), password, remember_token, timestamps | |
-| books | id, user_id(FK users, cascadeOnDelete), title(255), author(255), isbn(varchar 13, null, UNIQUE), published_date(date, null), description(text, null), image_url(255, null), timestamps | |
+| books | id, user_id(FK users, cascadeOnDelete), title(255), author(255), isbn(varchar 13, NOT NULL, UNIQUE), published_date(date, null), description(text, null), image_url(255, null), timestamps | |
 | genres | id, name(255, UNIQUE), timestamps | |
 | book_genre | id, book_id(FK books, cascadeOnDelete), genre_id(FK genres, restrictOnDelete), timestamps | UNIQUE(book_id, genre_id) |
 | reviews | id, user_id(FK users, cascadeOnDelete), book_id(FK books, cascadeOnDelete), rating(tinyint unsigned), comment(text, NOT NULL), timestamps | **複合UNIQUEなし**（同じ書籍に同じユーザーが複数レビュー可） |
@@ -199,14 +199,16 @@ Blade でフラッシュを表示できるのは `books.index`（success）、`b
 |---|---|---|
 | title | `required\|string\|max:255` | タイトルは必須です。／タイトルは255文字以内で入力してください。 |
 | author | `required\|string\|max:255` | 著者は必須です。／著者は255文字以内で入力してください。 |
-| isbn | `nullable\|digits:13\|unique:books,isbn`（任意。更新時は `Rule::unique('books','isbn')->ignore($this->route('book'))`） | ISBNは13桁で入力してください。／そのISBNは既に使用されています。 |
+| isbn | `required\|digits:13\|unique:books,isbn`（必須。更新時は `Rule::unique('books','isbn')->ignore($this->route('book'))`） | ISBNは必須です。／ISBNは13桁で入力してください。／そのISBNは既に使用されています。 |
 | published_date | `nullable\|date`（任意。未来日も可） | 出版日は有効な日付形式で入力してください。 |
 | description | `nullable\|string`（**文字数上限なし**） | — |
 | image_url | `nullable\|url\|max:255`（形式のみ。存在確認や拡張子チェックはしない） | 画像URLは有効なURL形式で入力してください。／画像URLは255文字以内で入力してください。 |
 | genres | `required\|array\|min:1` | ジャンルは1つ以上選択してください。 |
 | genres.* | `integer\|distinct\|exists:genres,id` | 選択されたジャンルは存在しません。 |
 
-ISBN は任意。入力する場合は**半角数字13桁のみ**受け付ける（全角数字・ハイフン入りはエラー）。
+ISBN は必須。**半角数字13桁のみ**受け付ける（全角数字・ハイフン入りはエラー）。出版日は任意。
+
+Web の書籍更新は、フォームから全項目が送られる前提。任意項目（出版日・説明・画像URL）は、空で送った場合は null にし、送られなかった場合は変更しない（API の PUT の「送らなければ null」とは異なる）。必須項目（タイトル・著者・ISBN・ジャンル）が空、または送られていない場合は、更新せずに入力画面へ戻してエラーを表示する（§8。API では 422）。
 
 ### StoreReviewRequest / UpdateReviewRequest
 
@@ -246,7 +248,7 @@ ISBN は任意。入力する場合は**半角数字13桁のみ**受け付ける
 - 存在しない書籍は 404 と `{"message": "書籍が見つかりませんでした。"}`（確認⑥-C。`app/Exceptions/Handler.php` で変換）
 - `Accept: application/json` がなくても JSON で返すミドルウェアを api グループに追加
 - user_id は「§16 で変更：受け取らず、トークンのユーザーを登録者にする」。登録・更新後は BookResource で書籍を返す
-- 更新は PUT の全体更新（全必須項目が必要）。送らなかった任意項目（isbn、published_date、description、image_url）は null にする。PATCH は受け付けない
+- 更新は PUT の全体更新（全必須項目が必要）。送らなかった任意項目（published_date、description、image_url）は null にする（ISBN は必須のため対象外）。PATCH は受け付けない
 
 ## 12. テスト（確定：確認⑧で認証済み）
 
@@ -312,3 +314,15 @@ ISBN は任意。入力する場合は**半角数字13桁のみ**受け付ける
 - エラーの判定順：認証（401）→ 書籍の存在（404）→ 入力内容（422）→ 権限（403）
 - トークンに有効期限は設けない
 - README にトークンの発行方法と、トークンを使った API の呼び出し方を記載する
+
+## 17. 確認⑬の回答（確定）
+
+- ISBN は必須（出版日の任意はそのまま）。`books.isbn` は NOT NULL（UNIQUE のまま）。Web・API とも `required|digits:13|unique`（更新時は自分自身を除外）で、メッセージは「ISBNは必須です。」（§4・§10）
+- API の PUT で、送らなかった任意項目を null にする対象は published_date・description・image_url のみ（ISBN は必須のため対象外。§11）。Web の更新は、送らなかった項目を変更しない（§10）
+- ISBN 検索（GET `/books/isbn/{isbn}`、ルート名 `books.isbn`、auth）のエラーは `{"error": "メッセージ"}` で返す：
+  - 形式エラー（422）：「ISBNは13桁で入力してください。」
+  - 該当なし（404）：「書籍が見つかりませんでした。」
+  - 通信失敗（502）：「API通信エラーが発生しました。」
+- トークン発行の成功は 201。回数制限は、同じメールアドレスと IP の組み合わせで1分5回まで（超えたら 429）（§16）
+- 書籍一覧（books.index）の `error` フラッシュは使わない
+- CSV に関する機能は不要（作らない。確認⑬で実装不要と回答済み）
