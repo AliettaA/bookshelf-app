@@ -11,7 +11,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
- * ISBN 検索（GET /books/isbn/{isbn}、BookIsbnController）のテスト。
+ * ISBN 検索（GET /books/isbn/{isbn}、BookIsbnController）のテスト（ケースID I1〜I7）。
  *
  * 実際の Google Books API には接続せず、Http::fake() でレスポンスを差し替える。
  * API キーは config() で仮の値を設定し、本物のキーは使わない。
@@ -48,11 +48,11 @@ class BookIsbnSearchTest extends TestCase
     // ------------------------------------------------------------------
 
     /**
-     * 該当する書籍があれば 200 で、画面用の項目（タイトル・著者など）が返る。
+     * I1【正常】該当する書籍があれば 200 で、画面用の項目（タイトル・著者など）が返る
      *
      * 著者の複数名は「、」で連結され、画像 URL の http:// は https:// に置き換わる。
      */
-    public function test_found_book_returns_200_with_book_information(): void
+    public function test_i1_found_book_returns_200_with_book_information(): void
     {
         Http::fake([
             $this->googleBooksUrl() => Http::response([
@@ -87,12 +87,12 @@ class BookIsbnSearchTest extends TestCase
     // ------------------------------------------------------------------
 
     /**
-     * ISBN が半角数字13桁でなければ 422 とエラーメッセージを返し、Google Books API は呼ばれない。
+     * I2【形式エラー】ISBN が半角数字13桁でなければ 422 とエラーメッセージを返し、Google Books API は呼ばれない
      *
      * @param  string  $isbn  形式が正しくない ISBN
      */
     #[DataProvider('invalidIsbnProvider')]
-    public function test_invalid_isbn_format_returns_422_and_does_not_call_api(string $isbn): void
+    public function test_i2_invalid_isbn_format_returns_422_and_does_not_call_api(string $isbn): void
     {
         Http::fake();
 
@@ -129,12 +129,12 @@ class BookIsbnSearchTest extends TestCase
     // ------------------------------------------------------------------
 
     /**
-     * 検索結果が0件なら 404 とエラーメッセージを返す。
+     * I3【該当なし】検索結果が0件なら 404 とエラーメッセージを返す
      *
      * @param  array<string, mixed>  $responseBody  Google Books API が返す JSON
      */
     #[DataProvider('notFoundResponseProvider')]
-    public function test_book_not_found_returns_404(array $responseBody): void
+    public function test_i3_book_not_found_returns_404(array $responseBody): void
     {
         Http::fake([
             $this->googleBooksUrl() => Http::response($responseBody),
@@ -166,12 +166,12 @@ class BookIsbnSearchTest extends TestCase
     // ------------------------------------------------------------------
 
     /**
-     * Google Books API がエラー応答（500・429 など）を返したら 502 とエラーメッセージを返す。
+     * I4【通信失敗】Google Books API がエラー応答（500・429 など）を返したら 502 とエラーメッセージを返す
      *
      * @param  int  $status  Google Books API が返す HTTP ステータス
      */
     #[DataProvider('errorStatusProvider')]
-    public function test_api_error_response_returns_502(int $status): void
+    public function test_i4_api_error_response_returns_502(int $status): void
     {
         Http::fake([
             $this->googleBooksUrl() => Http::response(['error' => ['message' => 'エラー']], $status),
@@ -198,9 +198,9 @@ class BookIsbnSearchTest extends TestCase
     }
 
     /**
-     * Google Books API に接続できなかったら 502 とエラーメッセージを返す。
+     * I5【通信失敗】Google Books API に接続できなかったら 502 とエラーメッセージを返す
      */
-    public function test_connection_failure_returns_502(): void
+    public function test_i5_connection_failure_returns_502(): void
     {
         Http::fake(function (): never {
             throw new ConnectionException('接続できませんでした。');
@@ -217,9 +217,9 @@ class BookIsbnSearchTest extends TestCase
     // ------------------------------------------------------------------
 
     /**
-     * 未ログインでは使えず、/login へリダイレクトされる。Google Books API も呼ばれない。
+     * I6【認証】未ログインでは使えず、/login へリダイレクトされる。Google Books API も呼ばれない
      */
-    public function test_guest_cannot_search_by_isbn(): void
+    public function test_i6_guest_cannot_search_by_isbn(): void
     {
         Http::fake();
 
@@ -234,9 +234,9 @@ class BookIsbnSearchTest extends TestCase
     // ------------------------------------------------------------------
 
     /**
-     * Google Books API へのリクエストに、設定した API キーと ISBN の検索条件が含まれる。
+     * I7【API キー】Google Books API へのリクエストに、設定した API キーと ISBN の検索条件が含まれる
      */
-    public function test_request_to_google_books_includes_api_key(): void
+    public function test_i7_request_to_google_books_includes_api_key(): void
     {
         Http::fake([
             $this->googleBooksUrl() => Http::response(['totalItems' => 0]),
