@@ -13,13 +13,16 @@ use Illuminate\Foundation\Http\FormRequest;
 class UpdateReadingPlanRequest extends FormRequest
 {
     /**
-     * リクエストを許可するか判定する（本人かどうかは ReadingPlanPolicy でコントローラーが確認する）。
+     * リクエストを許可するか判定する（ReadingPlanPolicy@update）。
      *
-     * @return bool 常に true
+     * 読書計画は本人しか見られないデータなので、入力チェックより先に権限を確かめる。
+     * 後にすると、入力エラーの内容から他人の計画の有無や状態が分かってしまう。
+     *
+     * @return bool 本人の計画で、完了していない場合は true（false の場合は 403）
      */
     public function authorize(): bool
     {
-        return true;
+        return $this->user()->can('update', $this->route('reading_plan'));
     }
 
     /**
