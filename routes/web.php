@@ -55,7 +55,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
     Route::post('/notifications/{id}/read', [NotificationController::class, 'read'])->name('notifications.read');
 
-    // show はなし。create / store / edit / update / destroy / complete のメソッドは未実装（ルートだけ定義）
+    // 読書計画。詳細画面はないので show は除く。読了（complete）は resource にないので別に定義する
     Route::resource('reading-plans', ReadingPlanController::class)->except(['show']);
     Route::post('/reading-plans/{reading_plan}/complete', [ReadingPlanController::class, 'complete'])->name('reading-plans.complete');
 });

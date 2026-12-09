@@ -194,23 +194,23 @@ TOKEN="<発行されたトークン>"
 curl -X POST http://localhost/api/v1/books \
     -H "Authorization: Bearer $TOKEN" \
     -H "Content-Type: application/json" \
-    -d '{"title": "サンプル書籍", "author": "サンプル著者", "genres": [1]}'
+    -d '{"title": "サンプル書籍", "author": "サンプル著者", "isbn": "9784000000001", "genres": [1]}'
 
 # 書籍を更新（{book} は書籍の ID。自分が登録した書籍のみ）
-# 全体更新のため、この例では isbn・published_date・description・image_url が null になる
+# 全体更新のため、この例では published_date・description・image_url が null になる
 curl -X PUT http://localhost/api/v1/books/{book} \
     -H "Authorization: Bearer $TOKEN" \
     -H "Content-Type: application/json" \
-    -d '{"title": "更新後のタイトル", "author": "サンプル著者", "genres": [1]}'
+    -d '{"title": "更新後のタイトル", "author": "サンプル著者", "isbn": "9784000000001", "genres": [1]}'
 
 # 書籍を削除（自分が登録した書籍のみ）
 curl -X DELETE http://localhost/api/v1/books/{book} \
     -H "Authorization: Bearer $TOKEN"
 ```
 
-登録・更新のリクエストには、`title`、`author`、`genres`（ジャンル ID の配列）が必須です。`isbn`（半角数字 13 桁）、`published_date`、`description`、`image_url` は任意です。登録者はトークンのユーザーになるため、`user_id` は送る必要がありません（送っても無視します）。
+登録・更新のリクエストには、`title`、`author`、`isbn`（半角数字 13 桁）、`genres`（ジャンル ID の配列）が必須です。`published_date`、`description`、`image_url` は任意です。登録者はトークンのユーザーになるため、`user_id` は送る必要がありません（送っても無視します）。
 
-更新（PUT）は全体更新です。送らなかった任意項目（`isbn`、`published_date`、`description`、`image_url`）は `null` になります。値を残したい項目は、現在の値もあわせて送ってください。ジャンルは、送った `genres` の内容に入れ替わります。更新に使えるのは PUT だけです。PATCH は使えません（405 を返します）。
+更新（PUT）は全体更新です。送らなかった任意項目（`published_date`、`description`、`image_url`）は `null` になります。値を残したい項目は、現在の値もあわせて送ってください。ジャンルは、送った `genres` の内容に入れ替わります。更新に使えるのは PUT だけです。PATCH は使えません（405 を返します）。
 
 ### 一覧の検索条件（クエリパラメータ）
 
@@ -236,6 +236,8 @@ curl -X DELETE http://localhost/api/v1/books/{book} \
 | 429 | トークン発行の試行回数の制限（1 分に 5 回まで）を超えた。API 全体の制限（1 分に 60 回まで）を超えた場合も同じ |
 
 エラーは、認証（401）→ 書籍の存在（404）→ 入力内容（422）→ 権限（403）の順に判定します。
+
+PATCH など登録されていないメソッドは、ルートを探す段階で 405 になるため、認証（401）より先に判定されます。
 
 ### リクエスト例
 

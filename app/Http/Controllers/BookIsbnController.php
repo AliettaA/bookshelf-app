@@ -29,13 +29,11 @@ class BookIsbnController extends Controller
         try {
             $book = $googleBooksService->findByIsbn($request->validated('isbn'));
         } catch (GoogleBooksException) {
-            return response()->json([
-                'error' => '書籍情報の取得に失敗しました。時間をおいて再度お試しください。',
-            ], 502);
+            return response()->json(['error' => 'API通信エラーが発生しました。'], 502);
         }
 
         if ($book === null) {
-            return response()->json(['error' => '該当する書籍が見つかりませんでした。'], 404);
+            return response()->json(['error' => '書籍が見つかりませんでした。'], 404);
         }
 
         return response()->json($book);

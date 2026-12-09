@@ -12,9 +12,8 @@ use App\Http\Requests\UpdateBookRequest as WebUpdateBookRequest;
  */
 class UpdateBookRequest extends WebUpdateBookRequest
 {
-    /** 送られなかった場合に null にする任意項目 */
+    /** 送られなかった場合に null にする任意項目（ISBN は必須のため含まない） */
     private const OPTIONAL_FIELDS = [
-        'isbn',
         'published_date',
         'description',
         'image_url',
