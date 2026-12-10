@@ -258,7 +258,7 @@ Web の書籍更新は、フォームから全項目が送られる前提。任�
 - `tests/Unit` のモデルテストは `Tests\TestCase` を継承する（標準の `PHPUnit\Framework\TestCase` では DB が使えない）
 - 認可エラーは 403 に加えて DB が変わっていないことを確認する
 - 「新しい順」のテストは created_at を明示的にずらして作る
-- カバレッジ計測には `.env` に `SAIL_XDEBUG_MODE=develop,debug,coverage` を設定して `sail up -d` し直す。目標は基本機能で 60% 超
+- カバレッジは `.env` を変えずに `sail exec -u sail -e XDEBUG_MODE=coverage laravel.test php artisan test --coverage` で計測する。目標は基本機能で 60% 超、応用機能では 80% 以上
 
 ## 13. 並び順（確定：自身の設計判断。PM了承済み 確認⑦）
 
