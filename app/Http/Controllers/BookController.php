@@ -6,40 +6,98 @@ use App\Http\Requests\StoreBookRequest;
 use App\Http\Requests\UpdateBookRequest;
 use App\Models\Book;
 use App\Models\Genre;
+use App\Models\ReadingPlan;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-/**
- * 書籍の一覧・詳細・登録・編集・削除を扱うコントローラー（Web 画面）。
- */
 class BookController extends Controller
 {
     /**
-     * 書籍一覧画面を表示する。
+     * 書籍一覧を、キーワード検索・ジャンル絞り込み・並び替えをして10件ずつ表示する。
      *
-     * ジャンルをまとめて読み込み、レビューの平均評価（reviews_avg_rating）を付けて、
-     * 新しい順（created_at の降順、同じ場合は id の降順）に10件ずつ表示する。
+     * - keyword：タイトルまたは著者の部分一致（% と _ は文字として扱う）。where をグループ化するので、ジャンルの絞り込みは外れない
+     * - genre：そのジャンルに紐付く書籍だけ。数字でない値や存在しないIDはエラーにせず、該当なし（0件）にする
+     * - sort：newest（新しい順）・oldest（古い順）・rating（評価順）・title（タイトル順）。未指定や不正な値は newest として扱う
      *
-     * @return View books.index ビュー（$books: ページネーション付きの書籍一覧）
+     * ページを移っても検索条件を引き継ぐ（withQueryString）。
+     *
+     * @param  Request  $request  リクエスト（クエリの keyword・genre・sort を使う）
+     * @return View 書籍一覧画面（books.index）。$books と、絞り込み用の $genres（id 順）を渡す
      */
-    public function index(): View
+    public function index(Request $request): View
     {
-        $books = Book::with('genres')
-            ->withAvg('reviews', 'rating')
-            ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->paginate(10);
+        $keyword = $request->query('keyword');
+        $keyword = is_string($keyword) && $keyword !== '' ? $keyword : null;
 
-        return view('books.index', compact('books'));
+        $genreId = $request->query('genre');
+        $genreId = is_string($genreId) && $genreId !== '' ? $genreId : null;
+
+        $sort = $request->query('sort');
+        $sort = is_string($sort) ? $sort : 'newest';
+
+        $query = Book::with('genres')
+            ->withAvg('reviews', 'rating')
+            ->withCount('reviews')
+            ->when($keyword !== null, function (Builder $query) use ($keyword) {
+                // LIKE のワイルドカード（% と _）は文字として扱う
+                $pattern = '%'.addcslashes($keyword, '\\%_').'%';
+
+                // OR で genre の絞り込みが外れないよう、keyword の条件はグループ化する
+                $query->where(function (Builder $query) use ($pattern) {
+                    $query->where('title', 'like', $pattern)
+                        ->orWhere('author', 'like', $pattern);
+                });
+            })
+            ->when($genreId !== null, function (Builder $query) use ($genreId) {
+                // 数字だけの値のみ ID として使う（'1abc' のような値が MySQL で 1 に変換されるのを防ぐ）
+                ctype_digit($genreId)
+                    ? $query->whereHas('genres', fn (Builder $query) => $query->where('genres.id', $genreId))
+                    : $query->whereIn('id', []);
+            });
+
+        $books = $this->applySort($query, $sort)
+            ->paginate(10)
+            ->withQueryString();
+
+        $genres = Genre::orderBy('id')->get();
+
+        return view('books.index', compact('books', 'genres'));
     }
 
     /**
-     * 書籍の登録フォームを表示する。
+     * 並び替えの条件を書籍のクエリに加える。
      *
-     * 選択肢として全ジャンルを id の昇順で渡す。
+     * - oldest：created_at 昇順 → id 昇順
+     * - title：タイトル昇順 → id 昇順
+     * - rating：平均評価の降順（レビューがない書籍は最後。MySQL は降順で NULL を最後に並べる）→ レビュー件数の降順 → id 降順
+     * - それ以外（newest・未指定・不正な値）：created_at 降順 → id 降順
      *
-     * @return View books.create ビュー（$genres: 全ジャンル）
+     * rating の並び替えには、withAvg と withCount で付けた reviews_avg_rating と reviews_count を使う。
+     *
+     * @param  Builder<Book>  $query  並び替え前の書籍のクエリ
+     * @param  string  $sort  並び替えの指定（newest / oldest / rating / title）
+     * @return Builder<Book> 並び替えを加えたクエリ
+     */
+    private function applySort(Builder $query, string $sort): Builder
+    {
+        return match ($sort) {
+            'oldest' => $query->orderBy('created_at')->orderBy('id'),
+            'title' => $query->orderBy('title')->orderBy('id'),
+            'rating' => $query->orderByDesc('reviews_avg_rating')->orderByDesc('reviews_count')->orderByDesc('id'),
+            default => $query->orderByDesc('created_at')->orderByDesc('id'),
+        };
+    }
+
+    /**
+     * 書籍の登録画面を表示する。
+     *
+     * Blade が $book の有無で登録と編集を判定するため、$book は渡さない。
+     *
+     * @return View 登録画面（books.create）。$genres には全ジャンルを id 順で渡す
      */
     public function create(): View
     {
@@ -49,18 +107,21 @@ class BookController extends Controller
     }
 
     /**
-     * 書籍を登録する。
+     * 書籍を登録し、ジャンルを紐付けて、登録した書籍の詳細へ移動する。
      *
-     * ログインユーザーを登録者として書籍を作成し、選択されたジャンルを紐づける。
-     * 登録後は、登録した書籍の詳細画面へリダイレクトする。
+     * 書籍の作成とジャンルの紐付けは1つのトランザクションで行う。
      *
-     * @param  StoreBookRequest  $request  バリデーション済みの登録リクエスト
-     * @return RedirectResponse 書籍詳細画面へのリダイレクト（flash: success）
+     * @param  StoreBookRequest  $request  検証済みの登録リクエスト
+     * @return RedirectResponse 書籍詳細へのリダイレクト（success：書籍を登録しました。）
      */
     public function store(StoreBookRequest $request): RedirectResponse
     {
-        $book = $request->user()->books()->create($request->safe()->except('genres'));
-        $book->genres()->sync($request->validated('genres'));
+        $book = DB::transaction(function () use ($request) {
+            $book = $request->user()->books()->create($request->safe()->except('genres'));
+            $book->genres()->sync($request->validated('genres'));
+
+            return $book;
+        });
 
         return redirect()
             ->route('books.show', $book)
@@ -70,10 +131,10 @@ class BookController extends Controller
     /**
      * 書籍の詳細画面を表示する。
      *
-     * ジャンル、レビュー（新しい順）、レビューの投稿者、レビューにいいねしたユーザーを読み込む。
+     * ジャンルと、レビュー（新しい順）、その投稿者といいねしたユーザーをまとめて読み込む。
      *
-     * @param  Book  $book  表示する書籍（ルートモデルバインディング）
-     * @return View books.show ビュー（$book）
+     * @param  Book  $book  表示する書籍
+     * @return View 書籍詳細画面（books.show）
      */
     public function show(Book $book): View
     {
@@ -88,14 +149,12 @@ class BookController extends Controller
     }
 
     /**
-     * 書籍の編集フォームを表示する。
+     * 書籍の編集画面を表示する。
      *
-     * 書籍の登録者本人だけが表示できる（BookPolicy の update）。
+     * @param  Book  $book  編集する書籍
+     * @return View 編集画面（books.edit）。$book と、全ジャンル（id 順）の $genres を渡す
      *
-     * @param  Book  $book  編集する書籍（ルートモデルバインディング）
-     * @return View books.edit ビュー（$book: ジャンル読み込み済み、$genres: 全ジャンル）
-     *
-     * @throws AuthorizationException 登録者本人でない場合（403 になる）
+     * @throws AuthorizationException 登録者本人でない場合（403）
      */
     public function edit(Book $book): View
     {
@@ -108,23 +167,24 @@ class BookController extends Controller
     }
 
     /**
-     * 書籍を更新する。
+     * 書籍を更新し、ジャンルの紐付けを入れ替えて、書籍の詳細へ移動する。
      *
-     * 書籍の登録者本人だけが更新できる（BookPolicy の update）。
-     * 書籍の内容を更新し、ジャンルの紐づけを選択された内容に置き換える。
+     * 書籍の更新とジャンルの紐付けは1つのトランザクションで行う。
      *
-     * @param  UpdateBookRequest  $request  バリデーション済みの更新リクエスト
-     * @param  Book  $book  更新する書籍（ルートモデルバインディング）
-     * @return RedirectResponse 書籍詳細画面へのリダイレクト（flash: success）
+     * @param  UpdateBookRequest  $request  検証済みの更新リクエスト
+     * @param  Book  $book  更新する書籍
+     * @return RedirectResponse 書籍詳細へのリダイレクト（success：書籍情報を更新しました。）
      *
-     * @throws AuthorizationException 登録者本人でない場合（403 になる）
+     * @throws AuthorizationException 登録者本人でない場合（403）
      */
     public function update(UpdateBookRequest $request, Book $book): RedirectResponse
     {
         $this->authorize('update', $book);
 
-        $book->update($request->safe()->except('genres'));
-        $book->genres()->sync($request->validated('genres'));
+        DB::transaction(function () use ($request, $book) {
+            $book->update($request->safe()->except('genres'));
+            $book->genres()->sync($request->validated('genres'));
+        });
 
         return redirect()
             ->route('books.show', $book)
@@ -132,21 +192,25 @@ class BookController extends Controller
     }
 
     /**
-     * 書籍を削除する。
+     * 書籍を削除して、書籍一覧へ移動する。
      *
-     * 書籍の登録者本人だけが削除できる（BookPolicy の delete）。
-     * 関連するレビュー・いいね・お気に入り・ジャンルの紐づけは、外部キーの cascadeOnDelete で一緒に削除される。
+     * レビュー・お気に入り・ジャンル紐付け・読書計画などは外部キーの cascadeOnDelete で一緒に消える。
+     * 読書計画の通知は外部キーで消えないため、書籍を削除する前に計画の ID を取り出して削除する。
+     * 通知と書籍の削除は1つのトランザクションで行う。
      *
-     * @param  Book  $book  削除する書籍（ルートモデルバインディング）
-     * @return RedirectResponse 書籍一覧画面へのリダイレクト（flash: success）
+     * @param  Book  $book  削除する書籍
+     * @return RedirectResponse 書籍一覧へのリダイレクト（success：書籍を削除しました。）
      *
-     * @throws AuthorizationException 登録者本人でない場合（403 になる）
+     * @throws AuthorizationException 登録者本人でない場合（403）
      */
     public function destroy(Book $book): RedirectResponse
     {
         $this->authorize('delete', $book);
 
-        $book->delete();
+        DB::transaction(function () use ($book): void {
+            ReadingPlan::deleteNotificationsFor($book->readingPlans()->pluck('id'));
+            $book->delete();
+        });
 
         return redirect()
             ->route('books.index')

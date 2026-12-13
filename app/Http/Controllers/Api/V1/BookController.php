@@ -8,28 +8,26 @@ use App\Http\Requests\Api\V1\StoreBookRequest;
 use App\Http\Requests\Api\V1\UpdateBookRequest;
 use App\Http\Resources\BookResource;
 use App\Models\Book;
+use App\Models\ReadingPlan;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 
-/**
- * 公開API（v1）の書籍の一覧・詳細・登録・更新・削除を扱うコントローラー。
- */
 class BookController extends Controller
 {
-    /**
-     * 一覧で per_page が指定されないときの、1ページあたりの件数。
-     */
     private const DEFAULT_PER_PAGE = 20;
 
     /**
-     * 書籍の一覧を返す。
+     * 書籍一覧を、キーワード検索・ジャンル絞り込みをして返す。
      *
-     * keyword（タイトルまたは著者の部分一致）と genre_id（ジャンルでの絞り込み）で検索できる。
-     * 新しい順（created_at の降順、同じ場合は id の降順）に、per_page 件（未指定は20件）ずつ返す。
+     * keyword はタイトルまたは著者の部分一致（% と _ は文字として扱う）、genre_id はそのジャンルに紐付く書籍に絞り込む。
+     * 並びは新しい順（created_at の降順、同じなら id の降順）。1ページの件数は per_page で、未指定なら20件。
+     * ページのリンクには検索条件を引き継ぐ（withQueryString）。
      *
-     * @param  IndexBookRequest  $request  検索条件（keyword・genre_id・page・per_page）のリクエスト
-     * @return AnonymousResourceCollection ページネーション付きの書籍リソース（平均評価・レビュー件数・ジャンル付き）
+     * @param  IndexBookRequest  $request  検証済みの一覧リクエスト（keyword・genre_id・page・per_page）
+     * @return AnonymousResourceCollection 書籍一覧（BookResource のコレクション。ページネーション付き）
      */
     public function index(IndexBookRequest $request): AnonymousResourceCollection
     {
@@ -61,13 +59,10 @@ class BookController extends Controller
     }
 
     /**
-     * 書籍の詳細を返す。
+     * 書籍の詳細を、ジャンル・新しい順のレビュー・平均評価・レビュー件数と一緒に返す。
      *
-     * ジャンル、レビュー（新しい順）、平均評価、レビュー件数を含む。
-     * 存在しない書籍は 404（Handler で日本語メッセージの JSON に変換される）。
-     *
-     * @param  Book  $book  取得する書籍（ルートモデルバインディング）
-     * @return BookResource 書籍リソース
+     * @param  Book  $book  表示する書籍
+     * @return BookResource 書籍の詳細
      */
     public function show(Book $book): BookResource
     {
@@ -75,18 +70,21 @@ class BookController extends Controller
     }
 
     /**
-     * 書籍を登録する。
+     * 書籍を登録し、ジャンルを紐付けて、登録した書籍を返す。
      *
-     * リクエストの user_id を登録者として書籍を作成し、ジャンルを紐づける。
-     * 登録した書籍を、詳細と同じ形で返す。
+     * 登録者はトークンのユーザーにする。書籍の作成とジャンルの紐付けは1つのトランザクションで行う。
      *
-     * @param  StoreBookRequest  $request  バリデーション済みの登録リクエスト（user_id を含む）
-     * @return JsonResponse 登録した書籍のリソース（ステータス 201）
+     * @param  StoreBookRequest  $request  検証済みの登録リクエスト
+     * @return JsonResponse 登録した書籍（BookResource）。ステータスは 201
      */
     public function store(StoreBookRequest $request): JsonResponse
     {
-        $book = Book::create($request->safe()->except('genres'));
-        $book->genres()->sync($request->validated('genres'));
+        $book = DB::transaction(function () use ($request) {
+            $book = $request->user()->books()->create($request->safe()->except('genres'));
+            $book->genres()->sync($request->validated('genres'));
+
+            return $book;
+        });
 
         return (new BookResource($this->loadDetail($book)))
             ->response()
@@ -94,19 +92,25 @@ class BookController extends Controller
     }
 
     /**
-     * 書籍を更新する（PUT による全体更新）。
+     * 書籍を全体更新し、ジャンルの紐付けを入れ替えて、更新後の書籍を返す。
      *
-     * リクエストの user_id を含めて書籍の内容を更新し、ジャンルの紐づけを指定された内容に置き換える。
-     * 更新後の書籍を、詳細と同じ形で返す。
+     * 送られなかった任意項目は null になる（UpdateBookRequest で補う）。
+     * 書籍の更新とジャンルの紐付けは1つのトランザクションで行う。
      *
-     * @param  UpdateBookRequest  $request  バリデーション済みの更新リクエスト（user_id を含む）
-     * @param  Book  $book  更新する書籍（ルートモデルバインディング）
-     * @return BookResource 更新後の書籍リソース（ステータス 200）
+     * @param  UpdateBookRequest  $request  検証済みの更新リクエスト
+     * @param  Book  $book  更新する書籍
+     * @return BookResource 更新後の書籍
+     *
+     * @throws AuthorizationException 登録者本人でない場合（403）
      */
     public function update(UpdateBookRequest $request, Book $book): BookResource
     {
-        $book->update($request->safe()->except('genres'));
-        $book->genres()->sync($request->validated('genres'));
+        $this->authorize('update', $book);
+
+        DB::transaction(function () use ($request, $book) {
+            $book->update($request->safe()->except('genres'));
+            $book->genres()->sync($request->validated('genres'));
+        });
 
         return new BookResource($this->loadDetail($book));
     }
@@ -114,25 +118,28 @@ class BookController extends Controller
     /**
      * 書籍を削除する。
      *
-     * 関連するレビュー・いいね・お気に入り・ジャンルの紐づけは、外部キーの cascadeOnDelete で一緒に削除される。
+     * 読書計画は外部キーの cascadeOnDelete で一緒に消えるが、その通知は消えないため、
+     * 書籍を削除する前に計画の ID を取り出して削除する。通知と書籍の削除は1つのトランザクションで行う。
      *
-     * @param  Book  $book  削除する書籍（ルートモデルバインディング）
-     * @return Response ボディなしのレスポンス（ステータス 204）
+     * @param  Book  $book  削除する書籍
+     * @return Response ボディなしの 204
+     *
+     * @throws AuthorizationException 登録者本人でない場合（403）
      */
     public function destroy(Book $book): Response
     {
-        $book->delete();
+        $this->authorize('delete', $book);
+
+        DB::transaction(function () use ($book): void {
+            ReadingPlan::deleteNotificationsFor($book->readingPlans()->pluck('id'));
+            $book->delete();
+        });
 
         return response()->noContent();
     }
 
     /**
      * 詳細・登録・更新で共通の形（ジャンル・新しい順のレビュー・平均評価・件数）にする。
-     *
-     * ジャンル、レビュー（新しい順）、レビューの投稿者を読み込み、レビューの平均評価とレビュー件数を付ける。
-     *
-     * @param  Book  $book  読み込み対象の書籍
-     * @return Book 関連データを読み込み済みの書籍
      */
     private function loadDetail(Book $book): Book
     {

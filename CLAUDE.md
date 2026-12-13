@@ -17,7 +17,11 @@
 - 設定値（DB接続・APIキー等）は `.env` で管理し、ハードコーディングしない
 - 命名は PSR-12 / Laravel 規約（変数・メソッド camelCase、クラス PascalCase、テーブル snake_case 複数形、カラム snake_case 単数形）。ローマ字や無意味な名前（a, x 等）は使わない
 - コミット前に `sail bin pint` を実行する。採点基準は `sail bin pint --test` が「No fixable issues were found」
-- 応用機能（★）の要件（型宣言の徹底、PHPDoc、Sanctum、読書計画など）は、基本機能の完成後に着手する。今は実装しない
+- 応用機能に着手済み。これから書く・変更するコードには、引数と戻り値の型宣言（リレーションは HasMany 等の具体的な型）と、日本語の PHPDoc（処理内容・引数・戻り値）を必ず付ける
+- 既存コードへの日本語の PHPDoc は追加済み（feature/phpdoc）
+- DB::transaction()：複数の SQL を1単位で扱う処理で使う。書籍の登録・更新（Web・API）、書籍・レビューの削除、読書計画の削除（通知も削除するため）、日次バッチ（失効＋通知）は必ず囲む（SQL が1文で完結する処理は対象外）
+- Collection メソッド：foreach などの手続き的なループは使わず、map・filter・groupBy・each などで書く。Seeder とマイ読書レポートも対象
+- .env は一時ファイルや別の場所にコピーしない（APP_KEY や API キーが含まれるため）
 
 ## 2. 環境
 
@@ -42,15 +46,17 @@
 
 | テーブル | カラム | 補足 |
 |---|---|---|
-| users | id, name(255), email(255, UNIQUE), email_verified_at(null), password, two_factor_*（Fortifyが追加）, remember_token, timestamps | |
-| books | id, user_id(FK users, cascadeOnDelete), title(255), author(255), isbn(varchar 13, UNIQUE), published_date(date, NOT NULL), description(text, null), image_url(255, null), timestamps | |
+| users | id, name(255), email(255, UNIQUE), email_verified_at(null), password, remember_token, timestamps | |
+| books | id, user_id(FK users, cascadeOnDelete), title(255), author(255), isbn(varchar 13, NOT NULL, UNIQUE), published_date(date, null), description(text, null), image_url(255, null), timestamps | |
 | genres | id, name(255, UNIQUE), timestamps | |
 | book_genre | id, book_id(FK books, cascadeOnDelete), genre_id(FK genres, restrictOnDelete), timestamps | UNIQUE(book_id, genre_id) |
 | reviews | id, user_id(FK users, cascadeOnDelete), book_id(FK books, cascadeOnDelete), rating(tinyint unsigned), comment(text, NOT NULL), timestamps | **複合UNIQUEなし**（同じ書籍に同じユーザーが複数レビュー可） |
 | favorites | id, user_id(FK users, cascadeOnDelete), book_id(FK books, cascadeOnDelete), timestamps | UNIQUE(user_id, book_id) |
 | review_likes | id, user_id(FK users, cascadeOnDelete), review_id(FK reviews, cascadeOnDelete), timestamps | UNIQUE(user_id, review_id) |
+| reading_plans | id, user_id(FK users, cascadeOnDelete), book_id(FK books, cascadeOnDelete), target_date(date), status(string, デフォルト `in_progress`), completed_at(datetime, null), timestamps | status は `ReadingPlanStatus`（Enum）で扱う |
+| notifications | `sail artisan notifications:table` が作る Laravel 標準の構造（id(uuid), type, notifiable_type・notifiable_id, data(text), read_at(null), timestamps） | |
 
-- `books.published_date` は**日付型キャストをしない**（Blade が `Y-m-d` の文字列のまま `{{ }}` と `type="date"` の value に出力しているため。キャストすると時刻付きになり編集フォームが空欄になる）
+- `books.published_date` は **date キャストにする**（応用版では Blade が `->format('Y-m-d')` で日付として扱うため）
 - 書籍削除時は、レビュー（とそのいいね）・お気に入り・ジャンル紐付けも削除される（外部キーの cascadeOnDelete で実現）
 - 中間テーブルは `withTimestamps()` を付ける
 
@@ -58,21 +64,34 @@
 
 | モデル | メソッド |
 |---|---|
-| User | `books()` hasMany、`reviews()` hasMany、`favoriteBooks()` belongsToMany(Book, 'favorites')、`likedReviews()` belongsToMany(Review, 'review_likes') |
-| Book | `user()` belongsTo、`genres()` belongsToMany(Genre, 'book_genre')、`reviews()` hasMany |
+| User | `books()` hasMany、`reviews()` hasMany、`favoriteBooks()` belongsToMany(Book, 'favorites')、`likedReviews()` belongsToMany(Review, 'review_likes')、`readingPlans()` hasMany |
+| Book | `user()` belongsTo、`genres()` belongsToMany(Genre, 'book_genre')、`reviews()` hasMany、`readingPlans()` hasMany |
 | Genre | `books()` belongsToMany(Book, 'book_genre') |
 | Review | `user()` belongsTo、`book()` belongsTo、`likedByUsers()` belongsToMany(User, 'review_likes') |
+| ReadingPlan | `user()` belongsTo、`book()` belongsTo |
 
 ### Seeder（シーディング要件どおり。DatabaseSeeder の実行順もこの順）
 
 1. **UserSeeder**：山田太郎 yamada@example.com / 鈴木花子 suzuki@example.com / 田中一郎 tanaka@example.com / 佐藤美咲 sato@example.com / 高橋健太 takahashi@example.com（パスワードはすべて `password`、`Hash::make()`、`firstOrCreate` で email 重複防止）
 2. **GenreSeeder**：小説、ビジネス、技術書、自己啓発、エッセイ、歴史、科学、芸術、料理、旅行（`firstOrCreate`）
-3. **BookSeeder**：案件シートの11冊。登録者は `User::first()`。description を設定、image_url は `https://placehold.co/200x300/e2e8f0/475569?text={番号}`（1〜11）。`firstOrCreate`（ISBN）＋ `genres()->sync()`
-4. **ReviewSeeder**：32件。5人が11冊に、rating 3〜5、各書籍2〜4件、具体的なコメント。`create`
+3. **BookSeeder**：案件シートの11冊。登録者は書籍ごとにランダム（`$users->random()->id`。マイ読書レポートで複数ユーザーの所有書籍を表示するため）。description を設定、image_url は `https://placehold.co/200x300/e2e8f0/475569?text={番号}`（1〜11）。`firstOrCreate`（ISBN）＋ `genres()->sync()`
+4. **ReviewSeeder**：各書籍に2〜4件（`rand(2, 4)`）、投稿者は `$users->random($reviewCount)` でランダム（重複なし）。rating は1〜5の全範囲でランダム、コメントは評価別の日本語テンプレート（5段階）からランダム。`create`
 5. **FavoriteSeeder**：各ユーザー3〜5冊。`syncWithoutDetaching`
-6. **ReviewLikeSeeder**：各レビューに0〜3人（自分のレビューを除く）。`syncWithoutDetaching`
+6. **ReviewLikeSeeder**：各レビューに0〜3人をランダムに選ぶ（自分のレビューを除く）。レビュー件数がランダムなので固定の配列は使わない。`syncWithoutDetaching`
+7. **ReadingPlanSeeder**：6件。`create`。`target_date` は `Carbon::today()` 起点で動的に決め、実行日に関わらず同じ挙動にする。book_id は計画ごとに異なる書籍
+   - 山田太郎（ID 1〜5）：①3日後・進行中（3日前リマインダー対象）②当日・進行中（当日リマインダー対象）③3日前・進行中（バッチで期限切れ化＋3日後の再エンゲージメント対象）④7日後・進行中（リマインダー対象外）⑤10日前・完了、`completed_at` は5日前
+   - 鈴木花子（ID 6）：5日後・進行中（山田太郎でログインして `/reading-plans/6/edit` を直打ちし、403 になることを確認する用）
+
+すべての Seeder は `foreach` を使わず Collection メソッドで書く（§1）。
 
 （書籍データ・ISBN・出版日・ジャンルの詳細は案件シート⑨シーディング要件を参照）
+
+### Enum
+
+- `app/Enums/ReadingPlanStatus.php`（string backed enum）：`InProgress = 'in_progress'`（進行中）、`Completed = 'completed'`（完了）、`Expired = 'expired'`（期限切れ）
+- `label()`：画面表示用の日本語ラベル（進行中／完了／期限切れ）
+- `badgeClass()`：状態バッジ用の Tailwind クラス。`tailwind.config.js` の `content` に `./app/Enums/**/*.php` を入れてあり、Enum に書いたクラスも CSS に含まれる（クラス名は完全な文字列で書く。`'bg-'.$color` のような組み立ては検出されない）
+- `ReadingPlan` の `status` にキャストして使う（`target_date` は date、`completed_at` は datetime）
 
 ---
 
@@ -119,7 +138,7 @@
 
 | ビュー | 渡す変数 | 取得方法のポイント |
 |---|---|---|
-| books.index | `$books` | `Book::with('genres')->withAvg('reviews', 'rating')`、新しい順、`paginate(10)` |
+| books.index | `$books`, `$genres` | `$books`：`Book::with('genres')->withAvg('reviews', 'rating')->withCount('reviews')` を、keyword（タイトル OR 著者の部分一致。% と _ は普通の文字として扱う（エスケープする））・genre（ジャンルID）で絞り込み、sort で並び替えて、`paginate(10)->withQueryString()`。sort は newest（新しい順。同順位は id 降順）／oldest（古い順。同順位は id 昇順）／title（タイトル順。同順位は id 昇順）／rating（平均評価の高い順で、レビューがない書籍は最後。同順位はレビュー件数の多い順→ id 降順）。不正な sort は newest として扱う。genre が空（プルダウンの「すべて」）の場合は絞り込みなし。genre が数字でない値・存在しないジャンル ID の場合は0件。`$genres`：全ジャンル（id 順）。検索フォームのプルダウン用。0件のときは Blade が「書籍が見つかりませんでした。」と表示する |
 | books.show | `$book` | `load(['genres', 'reviews.user', 'reviews.likedByUsers'])`。レビューは新しい順（※並び順は仮決定） |
 | books.create | `$genres` | 全ジャンル。**`$book` は渡さない**（Blade が `isset($book)` で登録/編集を判定） |
 | books.edit | `$book`, `$genres` | `$bookGenreIds` は Blade 内で作るので渡さない |
@@ -180,14 +199,16 @@ Blade でフラッシュを表示できるのは `books.index`（success）、`b
 |---|---|---|
 | title | `required\|string\|max:255` | タイトルは必須です。／タイトルは255文字以内で入力してください。 |
 | author | `required\|string\|max:255` | 著者は必須です。／著者は255文字以内で入力してください。 |
-| isbn | `required\|digits:13\|unique:books,isbn`（更新時は `Rule::unique('books','isbn')->ignore($this->route('book'))`） | ISBNは必須です。／ISBNは13桁で入力してください。／そのISBNは既に使用されています。 |
-| published_date | `required\|date`（未来日も可） | 出版日は必須です。／出版日は有効な日付形式で入力してください。 |
+| isbn | `required\|digits:13\|unique:books,isbn`（必須。更新時は `Rule::unique('books','isbn')->ignore($this->route('book'))`） | ISBNは必須です。／ISBNは13桁で入力してください。／そのISBNは既に使用されています。 |
+| published_date | `nullable\|date`（任意。未来日も可） | 出版日は有効な日付形式で入力してください。 |
 | description | `nullable\|string`（**文字数上限なし**） | — |
 | image_url | `nullable\|url\|max:255`（形式のみ。存在確認や拡張子チェックはしない） | 画像URLは有効なURL形式で入力してください。／画像URLは255文字以内で入力してください。 |
 | genres | `required\|array\|min:1` | ジャンルは1つ以上選択してください。 |
 | genres.* | `integer\|distinct\|exists:genres,id` | 選択されたジャンルは存在しません。 |
 
-ISBN は**半角数字13桁のみ**受け付ける（全角数字・ハイフン入りはエラー）。
+ISBN は必須。**半角数字13桁のみ**受け付ける（全角数字・ハイフン入りはエラー）。出版日は任意。
+
+Web の書籍更新は、フォームから全項目が送られる前提。任意項目（出版日・説明・画像URL）は、空で送った場合は null にし、送られなかった場合は変更しない（API の PUT の「送らなければ null」とは異なる）。必須項目（タイトル・著者・ISBN・ジャンル）が空、または送られていない場合は、更新せずに入力画面へ戻してエラーを表示する（§8。API では 422）。
 
 ### StoreReviewRequest / UpdateReviewRequest
 
@@ -207,7 +228,7 @@ ISBN は**半角数字13桁のみ**受け付ける（全角数字・ハイフン
 ### 公開API（Api\V1）
 
 - **IndexBookRequest**：keyword `nullable|string|max:255`、genre_id `nullable|integer|exists:genres,id`、page `nullable|integer|min:1`、per_page `nullable|integer|between:1,100`
-- **StoreBookRequest / UpdateBookRequest**：Web 版と同じルール＋ user_id `required|integer|exists:users,id`（登録者IDは必須です。／指定された登録者は存在しません。）
+- **StoreBookRequest / UpdateBookRequest**：Web 版と同じルール。user_id は「§16 で変更：受け取らず、トークンのユーザーを登録者にする」
 - エラーメッセージは Web 版と同じ日本語
 
 ---
@@ -226,8 +247,8 @@ ISBN は**半角数字13桁のみ**受け付ける（全角数字・ハイフン
 - ステータス：取得200・登録201・更新200・削除204（ボディなし）・バリデーション422
 - 存在しない書籍は 404 と `{"message": "書籍が見つかりませんでした。"}`（確認⑥-C。`app/Exceptions/Handler.php` で変換）
 - `Accept: application/json` がなくても JSON で返すミドルウェアを api グループに追加
-- 登録・更新は、リクエストで user_id を受け取り存在チェックする（確認④-11）。登録・更新後は BookResource で書籍を返す
-- 更新は PUT の全体更新（全必須項目が必要）
+- user_id は「§16 で変更：受け取らず、トークンのユーザーを登録者にする」。登録・更新後は BookResource で書籍を返す
+- 更新は PUT の全体更新（全必須項目が必要）。送らなかった任意項目（published_date、description、image_url）は null にする（ISBN は必須のため対象外）。PATCH は受け付けない
 
 ## 12. テスト（確定：確認⑧で認証済み）
 
@@ -237,7 +258,7 @@ ISBN は**半角数字13桁のみ**受け付ける（全角数字・ハイフン
 - `tests/Unit` のモデルテストは `Tests\TestCase` を継承する（標準の `PHPUnit\Framework\TestCase` では DB が使えない）
 - 認可エラーは 403 に加えて DB が変わっていないことを確認する
 - 「新しい順」のテストは created_at を明示的にずらして作る
-- カバレッジ計測には `.env` に `SAIL_XDEBUG_MODE=develop,debug,coverage` を設定して `sail up -d` し直す。目標は基本機能で 60% 超
+- カバレッジは `.env` を変えずに `sail exec -u sail -e XDEBUG_MODE=coverage laravel.test php artisan test --coverage` で計測する。目標は基本機能で 60% 超、応用機能では 80% 以上
 
 ## 13. 並び順（確定：自身の設計判断。PM了承済み 確認⑦）
 
@@ -246,3 +267,65 @@ ISBN は**半角数字13桁のみ**受け付ける（全角数字・ハイフン
 - 書籍詳細のレビュー一覧：投稿日時の新しい順
 - ジャンル一覧：登録順（id 順）
 - ジャンル詳細の書籍：新しい順
+
+## 14. 読書計画（確認⑩で確定）
+
+- 状態：in_progress（進行中）／completed（完了）／expired（期限切れ）。表示名は「進行中」「完了」「期限切れ」
+- 期日は作成時・編集時とも今日以降のみ
+- 同じユーザーが同じ書籍で進行中の計画を持てるのは1件まで。完了・期限切れの計画があっても新規作成できる
+- 期限切れの計画の期日を今日以降に変更すると、状態を進行中に戻す。その際、同じ書籍で別の進行中の計画があればエラー
+- 「読了する」は進行中・期限切れの計画で操作でき、状態を完了にし、操作日時を completed_at に記録する
+- 完了の計画は編集できない（編集画面・更新とも 403）
+- 削除はどの状態でもできる。削除すると、その計画の通知も一緒に削除する（§15）
+- 他人の計画の編集・更新・読了・削除は 403（ReadingPlanPolicy）
+- 更新の判定順は、権限（403）→ 入力内容（入力エラー）。UpdateReadingPlanRequest::authorize() で Policy（update）を呼び、コントローラーの `$this->authorize()` も残す。他人の計画・完了した計画は、入力が不正でも 403 にする
+  - 理由：読書計画は本人しか見られないデータなので、入力チェックより先に権限を確かめ、他人の計画の有無や状態を漏らさないため（書籍は公開データなので、API の 422 → 403 の順はそのまま。§16）
+- 作成画面の書籍プルダウンは全書籍をタイトル順
+- 一覧は期日の近い順（同じなら id 順）
+- 操作後は一覧へ戻り、success：「読書計画を作成しました。」「読書計画を更新しました。」「読書計画を完了しました。」「読書計画を削除しました。」
+- エラーメッセージ：「書籍を選択してください。」「選択された書籍は存在しません。」「期日は必須です。」「期日は有効な日付形式で入力してください。」「期日は今日以降の日付を指定してください。」「この書籍は既に進行中の読書計画が存在します。」
+
+## 15. リマインダー通知と日次バッチ（確認⑪で確定）
+
+- 日次バッチは毎日 20:00（Asia/Tokyo）に Schedule で実行する。動作確認用にコマンドで手動実行もできる
+- 処理の順番：① 期日を過ぎた進行中の計画を期限切れにする → ② 通知を送る（シーディングの計画3が「期限切れ化＋3日後の通知」の両方になるため）
+- 通知は Notification（DatabaseChannel）で保存する。data に timing・title・body・reading_plan_id を入れる
+- 通知の種類と条件：
+  - three_days_before：進行中で、期日がちょうど3日後
+  - on_due_date：進行中で、期日が今日
+  - three_days_after：期限切れで、期日がちょうど3日前
+- 通知の文言（PM 指定。記号・空白も正確に）：
+  - three_days_before：タイトル「読書計画リマインド — 期限まであと 3 日」／本文「「{書籍タイトル}」の期限まで残り 3 日です。引き続き読書を進めましょう。」
+  - on_due_date：タイトル「読書計画 — 本日が期限」／本文「「{書籍タイトル}」は本日が期限です。読了済みなら完了登録を、もう少し必要なら期限を変更してください。」
+  - three_days_after：タイトル「読書計画 — 期限超過 3 日経過」／本文「「{書籍タイトル}」の期限から 3 日が経過しました。読了済みなら完了登録、続けるなら期限を変更してください。」
+- 同日中の重複送信の防止は作らない（1日1回の実行が前提。README に記載）
+- 実行しなかった日の通知は、後からまとめて送らない
+- 完了した計画の通知は残す。読書計画を削除したら、その計画の通知も一緒に削除する（書籍の削除で計画が消える場合も含む）
+- 通知一覧は新しい順で全件。既読後は通知一覧へ戻り「通知を既読にしました。」。他人の通知は 404
+
+## 16. 公開APIの Sanctum 認証（確認⑫で確定）
+
+- 書籍の登録・更新・削除（POST・PUT・DELETE）は auth:sanctum（Bearer トークン）。一覧・詳細（GET）は認証なし
+- トークン発行用に POST /api/v1/tokens を追加する（email・password を受け取り、トークンを返す）。認証に失敗したら 422「ログイン情報が登録されていません。」
+- トークン発行の成功は 201（POST で新しいものを作ったら 201、という API 全体のルールにそろえる）
+- トークン発行の回数制限：Web のログイン（Fortify）と同じく、同じメールアドレスと IP の組み合わせで1分5回まで。超えたら 429
+- 登録者はトークンのユーザー。リクエストの user_id は受け取らない
+- 更新・削除は BookPolicy で登録者のみ
+- 401 は Laravel 標準の「Unauthenticated.」のまま
+- 403 は「この操作を実行する権限がありません。」
+- エラーの判定順：認証（401）→ 書籍の存在（404）→ 入力内容（422）→ 権限（403）
+- PATCH など登録されていないメソッドは、ルートを探す段階で 405 になるため、認証（401）より先に判定される
+- トークンに有効期限は設けない
+- README にトークンの発行方法と、トークンを使った API の呼び出し方を記載する
+
+## 17. 確認⑬の回答（確定）
+
+- ISBN は必須（出版日の任意はそのまま）。`books.isbn` は NOT NULL（UNIQUE のまま）。Web・API とも `required|digits:13|unique`（更新時は自分自身を除外）で、メッセージは「ISBNは必須です。」（§4・§10）
+- API の PUT で、送らなかった任意項目を null にする対象は published_date・description・image_url のみ（ISBN は必須のため対象外。§11）。Web の更新は、送らなかった項目を変更しない（§10）
+- ISBN 検索（GET `/books/isbn/{isbn}`、ルート名 `books.isbn`、auth）のエラーは `{"error": "メッセージ"}` で返す：
+  - 形式エラー（422）：「ISBNは13桁で入力してください。」
+  - 該当なし（404）：「書籍が見つかりませんでした。」
+  - 通信失敗（502）：「API通信エラーが発生しました。」
+- トークン発行の成功は 201。回数制限は、同じメールアドレスと IP の組み合わせで1分5回まで（超えたら 429）（§16）
+- 書籍一覧（books.index）の `error` フラッシュは使わない
+- CSV に関する機能は不要（作らない。確認⑬で実装不要と回答済み）

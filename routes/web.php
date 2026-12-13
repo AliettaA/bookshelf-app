@@ -1,9 +1,13 @@
 <?php
 
 use App\Http\Controllers\BookController;
+use App\Http\Controllers\BookIsbnController;
 use App\Http\Controllers\FavoriteController;
 use App\Http\Controllers\GenreController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\RankingController;
+use App\Http\Controllers\ReadingPlanController;
+use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\ReviewLikeController;
 use Illuminate\Support\Facades\Route;
@@ -20,6 +24,11 @@ use Illuminate\Support\Facades\Route;
 */
 
 Route::get('/', [BookController::class, 'index']);
+
+// ISBN 検索。/books/{book}/edit などと取り違えないよう、books の resource より前に定義する
+Route::get('/books/isbn/{isbn}', BookIsbnController::class)
+    ->middleware('auth')
+    ->name('books.isbn');
 
 // create を show より先に定義するため、認証必須のルートを先に登録する
 Route::resource('books', BookController::class)
@@ -40,6 +49,15 @@ Route::middleware('auth')->group(function () {
     Route::get('/favorites', [FavoriteController::class, 'index'])->name('favorites.index');
     Route::post('/books/{book}/favorites', [FavoriteController::class, 'toggle'])->name('favorites.toggle');
     Route::post('/reviews/{review}/like', [ReviewLikeController::class, 'toggle'])->name('reviews.like');
+
+    Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
+
+    Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::post('/notifications/{id}/read', [NotificationController::class, 'read'])->name('notifications.read');
+
+    // 読書計画。詳細画面はないので show は除く。読了（complete）は resource にないので別に定義する
+    Route::resource('reading-plans', ReadingPlanController::class)->except(['show']);
+    Route::post('/reading-plans/{reading_plan}/complete', [ReadingPlanController::class, 'complete'])->name('reading-plans.complete');
 });
 
 Route::get('/ranking', [RankingController::class, 'index'])->name('ranking.index');

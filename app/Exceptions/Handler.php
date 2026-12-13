@@ -6,6 +6,7 @@ use App\Models\Book;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Exceptions\Handler as ExceptionHandler;
 use Illuminate\Http\Request;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
 
@@ -41,5 +42,29 @@ class Handler extends ExceptionHandler
                 return response()->json(['message' => '書籍が見つかりませんでした。'], 404);
             }
         });
+
+        // API の 403 だけを日本語にする（Web の 403 は標準のエラー画面のまま）。
+        // Policy の AuthorizationException は、ここに来る前に AccessDeniedHttpException に変換される
+        $this->renderable(function (AccessDeniedHttpException $e, Request $request) {
+            if ($request->is('api/*')) {
+                return response()->json(['message' => 'この操作を実行する権限がありません。'], 403);
+            }
+        });
+    }
+
+    /**
+     * エラーを JSON で返すかどうかを判定する。
+     *
+     * api/* へのリクエストは、Accept ヘッダーに関係なく JSON で返す。
+     * 存在しない URL の 404 や 405 はルートを探す段階で発生し、api グループの ForceJsonResponse が実行されないため、ここで判定する。
+     * それ以外は Laravel 標準の判定（Accept ヘッダーなど）に従う。
+     *
+     * @param  Request  $request  エラーになったリクエスト（親クラスの引数に型がないため、型宣言は mixed にする）
+     * @param  Throwable  $e  発生した例外
+     * @return bool JSON で返す場合は true
+     */
+    protected function shouldReturnJson(mixed $request, Throwable $e): bool
+    {
+        return $request->is('api/*') || parent::shouldReturnJson($request, $e);
     }
 }

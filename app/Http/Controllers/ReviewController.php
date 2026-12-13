@@ -9,20 +9,16 @@ use App\Models\Review;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\DB;
 
-/**
- * レビューの投稿・編集・削除を扱うコントローラー。
- */
 class ReviewController extends Controller
 {
     /**
-     * 書籍にレビューを投稿する。
+     * ログインユーザーのレビューを書籍に投稿して、書籍の詳細へ移動する。
      *
-     * ログインユーザーを投稿者としてレビューを作成し、対象の書籍の詳細画面へリダイレクトする。
-     *
-     * @param  StoreReviewRequest  $request  バリデーション済みの投稿リクエスト
-     * @param  Book  $book  レビューの対象の書籍（ルートモデルバインディング）
-     * @return RedirectResponse 書籍詳細画面へのリダイレクト（flash: success）
+     * @param  StoreReviewRequest  $request  検証済みの投稿リクエスト（rating・comment）
+     * @param  Book  $book  レビューする書籍
+     * @return RedirectResponse 書籍詳細へのリダイレクト（success：レビューを投稿しました。）
      */
     public function store(StoreReviewRequest $request, Book $book): RedirectResponse
     {
@@ -37,14 +33,12 @@ class ReviewController extends Controller
     }
 
     /**
-     * レビューの編集フォームを表示する。
+     * レビューの編集画面を表示する。
      *
-     * レビューの投稿者本人だけが表示できる（ReviewPolicy の update）。
+     * @param  Review  $review  編集するレビュー
+     * @return View 編集画面（reviews.edit）。対象の書籍を読み込んだ $review を渡す
      *
-     * @param  Review  $review  編集するレビュー（ルートモデルバインディング）
-     * @return View reviews.edit ビュー（$review: 書籍 book 読み込み済み）
-     *
-     * @throws AuthorizationException 投稿者本人でない場合（403 になる）
+     * @throws AuthorizationException 投稿者本人でない場合（403）
      */
     public function edit(Review $review): View
     {
@@ -56,15 +50,13 @@ class ReviewController extends Controller
     }
 
     /**
-     * レビューを更新する。
+     * レビューを更新して、対象書籍の詳細へ移動する。
      *
-     * レビューの投稿者本人だけが更新できる（ReviewPolicy の update）。
+     * @param  UpdateReviewRequest  $request  検証済みの更新リクエスト（rating・comment）
+     * @param  Review  $review  更新するレビュー
+     * @return RedirectResponse 書籍詳細へのリダイレクト（success：レビューを更新しました。）
      *
-     * @param  UpdateReviewRequest  $request  バリデーション済みの更新リクエスト
-     * @param  Review  $review  更新するレビュー（ルートモデルバインディング）
-     * @return RedirectResponse 対象の書籍の詳細画面へのリダイレクト（flash: success）
-     *
-     * @throws AuthorizationException 投稿者本人でない場合（403 になる）
+     * @throws AuthorizationException 投稿者本人でない場合（403）
      */
     public function update(UpdateReviewRequest $request, Review $review): RedirectResponse
     {
@@ -78,21 +70,21 @@ class ReviewController extends Controller
     }
 
     /**
-     * レビューを削除する。
+     * レビューを削除して、対象書籍の詳細へ移動する。
      *
-     * レビューの投稿者本人だけが削除できる（ReviewPolicy の delete）。
-     * そのレビューへのいいねは、外部キーの cascadeOnDelete で一緒に削除される。
+     * レビューへのいいねは外部キーの cascadeOnDelete で一緒に消える。
+     * 削除は1つのトランザクションで行う。
      *
-     * @param  Review  $review  削除するレビュー（ルートモデルバインディング）
-     * @return RedirectResponse 対象の書籍の詳細画面へのリダイレクト（flash: success）
+     * @param  Review  $review  削除するレビュー
+     * @return RedirectResponse 書籍詳細へのリダイレクト（success：レビューを削除しました。）
      *
-     * @throws AuthorizationException 投稿者本人でない場合（403 になる）
+     * @throws AuthorizationException 投稿者本人でない場合（403）
      */
     public function destroy(Review $review): RedirectResponse
     {
         $this->authorize('delete', $review);
 
-        $review->delete();
+        DB::transaction(fn () => $review->delete());
 
         return redirect()
             ->route('books.show', $review->book_id)

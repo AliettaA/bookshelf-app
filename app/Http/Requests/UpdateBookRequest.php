@@ -5,9 +5,6 @@ namespace App\Http\Requests;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
-/**
- * 書籍更新のリクエスト（Web 画面）。入力内容のバリデーションを行う。
- */
 class UpdateBookRequest extends FormRequest
 {
     /**
@@ -23,13 +20,11 @@ class UpdateBookRequest extends FormRequest
     }
 
     /**
-     * バリデーションルールを返す。
+     * 書籍更新のバリデーションルールを返す。
      *
-     * title・author は必須で255文字以内、isbn は必須で半角数字13桁かつ重複不可（更新中の書籍自身の isbn は重複扱いにしない）、published_date は必須の日付、
-     * description は任意の文字列（文字数の上限なし）、image_url は任意の URL 形式で255文字以内、
-     * genres は1つ以上必須の配列で、各要素は整数・重複なし・genres テーブルに存在する id。
+     * ISBN は必須（半角数字13桁で、この書籍自身を除いて重複しない）。出版日は任意（入力する場合は日付形式）。
      *
-     * @return array<string, array<int, mixed>> 項目名をキー、ルールの配列を値にした連想配列
+     * @return array<string, array<int, mixed>> 項目名をキーにしたルール
      */
     public function rules(): array
     {
@@ -41,7 +36,7 @@ class UpdateBookRequest extends FormRequest
                 'digits:13',
                 Rule::unique('books', 'isbn')->ignore($this->route('book')),
             ],
-            'published_date' => ['required', 'date'],
+            'published_date' => ['nullable', 'date'],
             'description' => ['nullable', 'string'],
             'image_url' => ['nullable', 'url', 'max:255'],
             'genres' => ['required', 'array', 'min:1'],
@@ -50,11 +45,11 @@ class UpdateBookRequest extends FormRequest
     }
 
     /**
-     * バリデーションエラー時の日本語メッセージを返す。
+     * バリデーションエラーの日本語メッセージを返す。
      *
-     * 「項目名.ルール名」をキー、メッセージを値にした連想配列。
+     * 出版日は任意のため、「必須です」のメッセージは持たない。
      *
-     * @return array<string, string> エラーメッセージの連想配列
+     * @return array<string, string> 「項目名.ルール名」をキーにしたメッセージ
      */
     public function messages(): array
     {
@@ -66,7 +61,6 @@ class UpdateBookRequest extends FormRequest
             'isbn.required' => 'ISBNは必須です。',
             'isbn.digits' => 'ISBNは13桁で入力してください。',
             'isbn.unique' => 'そのISBNは既に使用されています。',
-            'published_date.required' => '出版日は必須です。',
             'published_date.date' => '出版日は有効な日付形式で入力してください。',
             'image_url.url' => '画像URLは有効なURL形式で入力してください。',
             'image_url.max' => '画像URLは255文字以内で入力してください。',
