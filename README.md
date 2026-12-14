@@ -196,7 +196,7 @@ GOOGLE_BOOKS_API_KEY=
 
 読書計画の期限切れ化と、リマインダー通知の送信を行います。
 
-1. 期日を過ぎた「進行中」の計画を「期限切れ」にする
+1. 期日の翌日以降になっても「進行中」のままの計画を「期限切れ」にする（期日の当日は進行中のまま）
 2. 次の条件に合う計画の登録者に通知を送る
 
 | 通知 | 条件 |
@@ -214,6 +214,8 @@ GOOGLE_BOOKS_API_KEY=
 ```bash
 ./vendor/bin/sail artisan schedule:work
 ```
+
+このコマンドは止めるまで動き続けます（止めるときは Ctrl+C）。ほかのコマンドは、別のターミナルで実行してください。
 
 ### 手動実行
 
@@ -245,6 +247,8 @@ GOOGLE_BOOKS_API_KEY=
 ```
 
 山田太郎（yamada@example.com）でログインすると、通知一覧で 3 件の通知を確認できます。
+
+`migrate:fresh` を実行すると、発行した API のトークンも消えます。API を試す場合はトークンを発行し直してください。
 
 ## 動作確認用ログイン情報
 
@@ -291,6 +295,8 @@ curl -X POST http://localhost/api/v1/tokens \
     -d '{"email": "yamada@example.com", "password": "password"}'
 ```
 
+行末の `\` の後ろに空白を入れないでください。うまくいかない場合は1行にまとめて実行してください。
+
 ```json
 {"token": "1|xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
 ```
@@ -302,10 +308,10 @@ curl -X POST http://localhost/api/v1/tokens \
 
 ### トークンを使った呼び出し方
 
-認証が必要な API には、`Authorization: Bearer <トークン>` ヘッダーを付けます。
+認証が必要な API には、`Authorization: Bearer 1|発行したトークン` ヘッダーを付けます。
 
 ```bash
-TOKEN="<発行されたトークン>"
+TOKEN="1|ここに発行されたトークン"
 
 # 書籍を登録
 curl -X POST http://localhost/api/v1/books \
@@ -324,6 +330,10 @@ curl -X PUT http://localhost/api/v1/books/{book} \
 curl -X DELETE http://localhost/api/v1/books/{book} \
     -H "Authorization: Bearer $TOKEN"
 ```
+
+行末の `\` の後ろに空白を入れないでください。うまくいかない場合は1行にまとめて実行してください。
+
+`{book}` は書籍の ID（例：12）に置き換えてください。
 
 登録・更新のリクエストには、`title`、`author`、`isbn`（半角数字 13 桁）、`genres`（ジャンル ID の配列）が必須です。`isbn` は他の書籍と重複できません。`published_date`、`description`、`image_url` は任意です。登録者はトークンのユーザーになるため、`user_id` は送る必要がありません（送っても無視します）。
 
