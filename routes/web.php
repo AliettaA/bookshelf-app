@@ -14,12 +14,12 @@ use Illuminate\Support\Facades\Route;
 
 /*
 |--------------------------------------------------------------------------
-| Web Routes
+| Web ルート
 |--------------------------------------------------------------------------
 |
-| Here is where you can register web routes for your application. These
-| routes are loaded by the RouteServiceProvider and all of them will
-| be assigned to the "web" middleware group. Make something great!
+| 画面（Blade）を返す Web ルートを定義する。
+| このファイルは RouteServiceProvider から読み込まれ、
+| すべてのルートに "web" ミドルウェアグループが適用される。
 |
 */
 

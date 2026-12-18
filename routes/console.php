@@ -5,12 +5,12 @@ use Illuminate\Support\Facades\Artisan;
 
 /*
 |--------------------------------------------------------------------------
-| Console Routes
+| コンソールルート
 |--------------------------------------------------------------------------
 |
-| This file is where you may define all of your Closure based console
-| commands. Each Closure is bound to a command instance allowing a
-| simple approach to interacting with each command's IO methods.
+| クロージャで定義する Artisan コマンドを登録する。
+| 各クロージャはコマンドのインスタンスに紐付くため、
+| コマンドの入出力メソッドを簡単に使える。
 |
 */
 
