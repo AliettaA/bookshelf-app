@@ -4,12 +4,12 @@ use Illuminate\Support\Facades\Broadcast;
 
 /*
 |--------------------------------------------------------------------------
-| Broadcast Channels
+| ブロードキャストチャンネル
 |--------------------------------------------------------------------------
 |
-| Here you may register all of the event broadcasting channels that your
-| application supports. The given channel authorization callbacks are
-| used to check if an authenticated user can listen to the channel.
+| アプリケーションが対応するイベントのブロードキャストチャンネルを登録する。
+| 認証済みユーザーがチャンネルを購読できるかどうかは、
+| ここで登録するコールバックで判定する。
 |
 */
 
