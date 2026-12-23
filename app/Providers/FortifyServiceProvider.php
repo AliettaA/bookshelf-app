@@ -11,10 +11,15 @@ use Illuminate\Support\Str;
 use Laravel\Fortify\Actions\RedirectIfTwoFactorAuthenticatable;
 use Laravel\Fortify\Fortify;
 
+/**
+ * Fortify（会員登録・ログイン）の設定を行うサービスプロバイダー。
+ */
 class FortifyServiceProvider extends ServiceProvider
 {
     /**
-     * Register any application services.
+     * Fortify のサービスをコンテナに登録する。
+     *
+     * 現在は登録するサービスはない。
      */
     public function register(): void
     {
@@ -22,7 +27,13 @@ class FortifyServiceProvider extends ServiceProvider
     }
 
     /**
-     * Bootstrap any application services.
+     * Fortify の設定を行う。
+     *
+     * - 会員登録の処理（CreateNewUser）と、2要素認証のリダイレクトを登録する
+     * - ログイン画面（auth.login）と会員登録画面（auth.register）を登録する
+     * - 回数制限を定義する
+     *   - login：メールアドレスと IP の組み合わせごとに1分5回まで
+     *   - two-factor：ログイン中のユーザー（セッションの login.id）ごとに1分5回まで
      */
     public function boot(): void
     {

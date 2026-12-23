@@ -15,8 +15,14 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 
+/**
+ * 公開 API（v1）の書籍の一覧・詳細・登録・更新・削除を扱うコントローラー。
+ *
+ * 登録・更新・削除は Sanctum のトークン認証が必要。一覧・詳細は認証なしで使える。
+ */
 class BookController extends Controller
 {
+    /** 1ページの件数の初期値（per_page を指定しなかった場合） */
     private const DEFAULT_PER_PAGE = 20;
 
     /**
@@ -140,6 +146,9 @@ class BookController extends Controller
 
     /**
      * 詳細・登録・更新で共通の形（ジャンル・新しい順のレビュー・平均評価・件数）にする。
+     *
+     * @param  Book  $book  読み込み対象の書籍
+     * @return Book ジャンル・レビュー（投稿者つき）・平均評価・レビュー件数を読み込んだ書籍
      */
     private function loadDetail(Book $book): Book
     {

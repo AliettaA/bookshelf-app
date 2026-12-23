@@ -28,12 +28,15 @@ use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
 
+/**
+ * HTTP リクエストで使うミドルウェアを登録するカーネル。
+ */
 class Kernel extends HttpKernel
 {
     /**
-     * The application's global HTTP middleware stack.
+     * アプリケーション全体のグローバルミドルウェア。
      *
-     * These middleware are run during every request to your application.
+     * すべてのリクエストで実行される。
      *
      * @var array<int, class-string|string>
      */
@@ -48,7 +51,9 @@ class Kernel extends HttpKernel
     ];
 
     /**
-     * The application's route middleware groups.
+     * ミドルウェアグループ（web・api）。
+     *
+     * web は routes/web.php、api は routes/api.php のルートに適用される（RouteServiceProvider で指定）。
      *
      * @var array<string, array<int, class-string|string>>
      */
@@ -71,9 +76,9 @@ class Kernel extends HttpKernel
     ];
 
     /**
-     * The application's middleware aliases.
+     * ルートで使うミドルウェアの別名。
      *
-     * Aliases may be used instead of class names to conveniently assign middleware to routes and groups.
+     * クラス名の代わりに、auth などの別名でルートやグループに指定できる。
      *
      * @var array<string, class-string|string>
      */

@@ -9,12 +9,15 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 
+/**
+ * 回数制限の定義と、ルートファイルの読み込みを行うサービスプロバイダー。
+ */
 class RouteServiceProvider extends ServiceProvider
 {
     /**
-     * The path to your application's "home" route.
+     * ログイン・会員登録後の遷移先（ホーム画面）のパス。
      *
-     * Typically, users are redirected here after authentication.
+     * 認証後のリダイレクト先として使う。
      *
      * @var string
      */

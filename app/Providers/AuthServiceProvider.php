@@ -11,10 +11,13 @@ use App\Policies\ReviewPolicy;
 // use Illuminate\Support\Facades\Gate;
 use Illuminate\Foundation\Support\Providers\AuthServiceProvider as ServiceProvider;
 
+/**
+ * モデルと Policy の対応を登録するサービスプロバイダー。
+ */
 class AuthServiceProvider extends ServiceProvider
 {
     /**
-     * The model to policy mappings for the application.
+     * モデルと Policy の対応（Book・Review・ReadingPlan）。
      *
      * @var array<class-string, class-string>
      */
@@ -25,7 +28,9 @@ class AuthServiceProvider extends ServiceProvider
     ];
 
     /**
-     * Register any authentication / authorization services.
+     * 認証・認可の起動時の処理を行う。
+     *
+     * 現在は何も行わない。
      */
     public function boot(): void
     {

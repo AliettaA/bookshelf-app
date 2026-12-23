@@ -11,6 +11,11 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
 
+/**
+ * レビューの投稿・編集・更新・削除を扱うコントローラー。
+ *
+ * 編集・更新・削除は、ReviewPolicy で投稿者本人だけに許可する。
+ */
 class ReviewController extends Controller
 {
     /**

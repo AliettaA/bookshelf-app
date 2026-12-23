@@ -5,6 +5,9 @@ namespace App\Console;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Console\Kernel as ConsoleKernel;
 
+/**
+ * コンソール（Artisan コマンドと定期実行）の設定を行うカーネル。
+ */
 class Kernel extends ConsoleKernel
 {
     /**
@@ -21,7 +24,9 @@ class Kernel extends ConsoleKernel
     }
 
     /**
-     * Register the commands for the application.
+     * Artisan コマンドを登録する。
+     *
+     * app/Console/Commands 内のコマンドを自動で読み込み、routes/console.php を読み込む。
      */
     protected function commands(): void
     {

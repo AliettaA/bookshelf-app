@@ -10,10 +10,15 @@ use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Throwable;
 
+/**
+ * 例外のログ出力と、エラーのレスポンス（エラー画面・JSON）を担当するハンドラー。
+ */
 class Handler extends ExceptionHandler
 {
     /**
-     * The list of the inputs that are never flashed to the session on validation exceptions.
+     * バリデーション例外のときに、入力値をセッションへ引き継がない（フラッシュしない）項目。
+     *
+     * パスワードなど、入力画面に戻したくない値を指定する。
      *
      * @var array<int, string>
      */
@@ -24,7 +29,10 @@ class Handler extends ExceptionHandler
     ];
 
     /**
-     * Register the exception handling callbacks for the application.
+     * 例外の処理を登録する。
+     *
+     * - 存在しない書籍の 404（API）を、日本語の JSON にする
+     * - API の 403 を、日本語の JSON にする
      */
     public function register(): void
     {
