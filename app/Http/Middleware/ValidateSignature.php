@@ -4,10 +4,13 @@ namespace App\Http\Middleware;
 
 use Illuminate\Routing\Middleware\ValidateSignature as Middleware;
 
+/**
+ * 署名付き URL の署名を検証するミドルウェア。
+ */
 class ValidateSignature extends Middleware
 {
     /**
-     * The names of the query string parameters that should be ignored.
+     * 署名の検証で無視するクエリ文字列のパラメーター名。
      *
      * @var array<int, string>
      */

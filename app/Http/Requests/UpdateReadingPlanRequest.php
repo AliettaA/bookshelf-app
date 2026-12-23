@@ -28,7 +28,9 @@ class UpdateReadingPlanRequest extends FormRequest
     /**
      * バリデーションルールを返す。
      *
-     * @return array<string, array<int, string>>
+     * target_date は必須の日付で今日以降。
+     *
+     * @return array<string, array<int, string>> 項目名をキー、ルールの配列を値にした連想配列
      */
     public function rules(): array
     {
@@ -40,7 +42,7 @@ class UpdateReadingPlanRequest extends FormRequest
     /**
      * エラーメッセージ（日本語）を返す。
      *
-     * @return array<string, string>
+     * @return array<string, string> 「項目名.ルール名」をキー、メッセージを値にした連想配列
      */
     public function messages(): array
     {

@@ -5,12 +5,19 @@ namespace App\Http\Resources;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
+/**
+ * 書籍を、公開 API（v1）の JSON の形に整える API リソース。
+ */
 class BookResource extends JsonResource
 {
     /**
-     * 登録者（user）は含めない。reviews は読み込み済みの場合（詳細・登録・更新）のみ含める。
+     * 書籍を API のレスポンスの配列に変換する。
      *
-     * @return array<string, mixed>
+     * 登録者（user）は含めない。reviews は読み込み済みの場合（詳細・登録・更新）のみ含める。
+     * average_rating は小数第1位までに丸め、レビューがない書籍は null にする。
+     *
+     * @param  Request  $request  リクエスト
+     * @return array<string, mixed> 書籍の項目（genres・reviews は読み込み済みの場合のみ）
      */
     public function toArray(Request $request): array
     {

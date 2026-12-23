@@ -14,6 +14,11 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
+/**
+ * 書籍の一覧・詳細・登録・編集・更新・削除を扱うコントローラー。
+ *
+ * 編集・更新・削除は、BookPolicy で登録者本人だけに許可する。
+ */
 class BookController extends Controller
 {
     /**

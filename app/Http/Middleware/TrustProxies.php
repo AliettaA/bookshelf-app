@@ -5,17 +5,20 @@ namespace App\Http\Middleware;
 use Illuminate\Http\Middleware\TrustProxies as Middleware;
 use Illuminate\Http\Request;
 
+/**
+ * 信頼するプロキシ（ロードバランサーなど）を指定するミドルウェア。
+ */
 class TrustProxies extends Middleware
 {
     /**
-     * The trusted proxies for this application.
+     * 信頼するプロキシ。
      *
      * @var array<int, string>|string|null
      */
     protected $proxies;
 
     /**
-     * The headers that should be used to detect proxies.
+     * プロキシの検出に使うヘッダー。
      *
      * @var int
      */

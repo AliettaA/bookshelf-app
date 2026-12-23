@@ -5,6 +5,11 @@ namespace App\Http\Requests;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
+/**
+ * 書籍更新のリクエスト。入力内容のバリデーションを行う。
+ *
+ * API 版（Api\V1\UpdateBookRequest）もこのクラスを継承して、同じルールとメッセージを使う。
+ */
 class UpdateBookRequest extends FormRequest
 {
     /**

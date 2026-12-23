@@ -4,6 +4,11 @@ namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 
+/**
+ * 書籍登録のリクエスト。入力内容のバリデーションを行う。
+ *
+ * API 版（Api\V1\StoreBookRequest）もこのクラスを継承して、同じルールとメッセージを使う。
+ */
 class StoreBookRequest extends FormRequest
 {
     /**

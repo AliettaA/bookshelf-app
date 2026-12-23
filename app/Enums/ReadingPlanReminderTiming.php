@@ -12,8 +12,13 @@ use Carbon\CarbonInterface;
  */
 enum ReadingPlanReminderTiming: string
 {
+    /** 期日の3日前（進行中の計画が対象） */
     case ThreeDaysBefore = 'three_days_before';
+
+    /** 期日の当日（進行中の計画が対象） */
     case OnDueDate = 'on_due_date';
+
+    /** 期日の3日後（期限切れの計画が対象） */
     case ThreeDaysAfter = 'three_days_after';
 
     /**

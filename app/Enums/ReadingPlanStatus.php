@@ -9,8 +9,13 @@ namespace App\Enums;
  */
 enum ReadingPlanStatus: string
 {
+    /** 進行中。期日までに読み終える予定の計画 */
     case InProgress = 'in_progress';
+
+    /** 完了。読了した計画 */
     case Completed = 'completed';
+
+    /** 期限切れ。期日を過ぎても読了していない計画 */
     case Expired = 'expired';
 
     /**
