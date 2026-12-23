@@ -5,12 +5,17 @@ namespace App\Providers;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Auth\Listeners\SendEmailVerificationNotification;
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
-use Illuminate\Support\Facades\Event;
 
+/**
+ * イベントとリスナーの対応を登録するサービスプロバイダー。
+ */
 class EventServiceProvider extends ServiceProvider
 {
     /**
-     * The event to listener mappings for the application.
+     * イベントとリスナーの対応。
+     *
+     * Registered イベントに SendEmailVerificationNotification を対応させている。
+     * User は MustVerifyEmail を使っていないため、確認メールは送られない。
      *
      * @var array<class-string, array<int, class-string>>
      */
@@ -21,7 +26,9 @@ class EventServiceProvider extends ServiceProvider
     ];
 
     /**
-     * Register any events for your application.
+     * イベントの起動時の処理を行う。
+     *
+     * 現在は何も行わない。
      */
     public function boot(): void
     {
@@ -29,7 +36,11 @@ class EventServiceProvider extends ServiceProvider
     }
 
     /**
-     * Determine if events and listeners should be automatically discovered.
+     * イベントとリスナーを自動で検出するかを判定する。
+     *
+     * 自動検出は使わず、$listen に書いた対応だけを使う。
+     *
+     * @return bool 常に false
      */
     public function shouldDiscoverEvents(): bool
     {
